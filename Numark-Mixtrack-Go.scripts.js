@@ -1423,6 +1423,49 @@ NumarkMixtrackGo.vinylModeSwitcher = new components.Button({
     },
 });
 
+function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck) {
+    const other = group === "[Channel1]" ? "[Channel2]" : "[Channel1]";
+    const isHidden = () => {
+        const position = engine.getValue("[Master]", "crossfader");
+        const reverse = engine.getValue("[Mixer Profile]", "xFaderReverse") === 1;
+        const effective = reverse ? -position : position;
+        const hiddenSide = effective === -1 ? 2 : effective === 1 ? 0 : null;
+        return hiddenSide !== null &&
+            engine.getValue(group, "orientation") === hiddenSide &&
+            engine.getValue(other, "orientation") === 2 - hiddenSide;
+    };
+    if (engine.getValue(group, "play") !== 0) {
+        // Never replace a playing deck that may be audible in MAIN.
+        if (!isHidden()) return;
+        if (autoNextDeck) {
+            autoNextDeck.cancelPending();
+            autoNextDeck.inhibitManualStop = true;
+            autoNextDeck.nearEndWhilePlaying = false;
+            autoNextDeck.wasPlaying = false;
+        }
+        if (fadeButton.fadeTimer) {
+            engine.stopTimer(fadeButton.fadeTimer);
+            fadeButton.fadeTimer = 0;
+        }
+        engine.setValue(group, "play", 0);
+        if (fadeButton.normalVolume !== null) {
+            engine.setValue(group, "volume", fadeButton.normalVolume);
+        }
+        fadeButton.fadeDirection = null;
+        fadeButton.normalVolume = null;
+        if (engine.getValue(group, "play") !== 0) {
+            // Some engine updates arrive asynchronously. Recheck before loading.
+            engine.beginTimer(50, () => {
+                if (isHidden() && engine.getValue(group, "play") === 0) {
+                    trigger(group, "LoadSelectedTrack");
+                }
+            }, true);
+            return;
+        }
+    }
+    trigger(group, "LoadSelectedTrack");
+}
+
 NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     components.Deck.call(this, deckNumber);
     const group = `[Channel${deckNumber}]`;
@@ -2025,6 +2068,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         },
     });
 
+    const deckPlayFadeButton = this.playFadeButton;
+
     // LOAD: short press loads on release; hold one second to eject.
     this.loadButton = new components.Button({
         loadHeld: false,
@@ -2059,7 +2104,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 this.holdTimer = 0;
             }
             if (!this.longPressHandled) {
-                script.triggerControl(group, "LoadSelectedTrack");
+                loadSelectedForDeck(
+                    engine, (deck, control) => script.triggerControl(deck, control),
+                    group, deckPlayFadeButton, NumarkMixtrackGo.autoNext.decks[deckNumber]
+                );
             }
             this.longPressHandled = false;
         }
