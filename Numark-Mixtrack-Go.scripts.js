@@ -659,8 +659,17 @@ var stripSearchSpeedSetting = engine.getSetting("stripSearchSpeed");
 var isVinylModeInitiallyActivated = engine.getSetting("vinylModeDefaultStateOn");
 var initialLEDSettingDelay = engine.getSetting("initialLEDSettingDelay");
 
-// Fade fx blinking
-const fadeFxIndicatorControl = "indicator_500ms";
+// Keep the Fade FX indicator steady in both normal and Shift layers.
+function refreshFadeFxLed() {
+    const led = NumarkMixtrackGo.led;
+    if (isFadeFxOn) {
+        led.setFadefxBright();
+        led.setFadefxShiftBright();
+    } else {
+        led.setFadefxDim();
+        led.setFadefxShiftDim();
+    }
+}
 
 /**
  * Required function.
@@ -697,21 +706,7 @@ NumarkMixtrackGo.init = function() {
     engine.beginTimer(initialLEDSettingDelay * 1000, () => {
         NumarkMixtrackGo.leftDeck.setDeckStartLeds();
         NumarkMixtrackGo.rightDeck.setDeckStartLeds();
-        // The FadeFX LED is a special case as it is the only LED that isn't deck specific.
-        engine.makeConnection("[App]", fadeFxIndicatorControl, function() {
-            if (isFadeFxOn) {
-                if (engine.getValue("[App]", fadeFxIndicatorControl) === 0) {
-                    NumarkMixtrackGo.led.setFadefxDim();
-                    NumarkMixtrackGo.led.setFadefxShiftDim();
-                } else {
-                    NumarkMixtrackGo.led.setFadefxBright();
-                    NumarkMixtrackGo.led.setFadefxShiftBright();
-                }
-            } else {
-                NumarkMixtrackGo.led.setFadefxDim();
-                NumarkMixtrackGo.led.setFadefxShiftDim();
-            }
-        });
+        refreshFadeFxLed();
     }, true);
 
     // Fade FX and the manual Filter knobs share super1; keep it writable without pickup.
@@ -1152,6 +1147,7 @@ NumarkMixtrackGo.fadeFx = new components.Button({
 
         isFadeFxOn = !isFadeFxOn;
         resetFadeFxFilters();
+        refreshFadeFxLed();
     },
 });
 
