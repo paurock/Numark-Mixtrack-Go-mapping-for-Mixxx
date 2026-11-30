@@ -682,6 +682,76 @@ const fadeSeconds = configuredFade === null || configuredFade === undefined ||
 NumarkMixtrackGo.playFadeDurationMs =
     (Number.isFinite(fadeSeconds) ? Math.max(0, Math.min(10, fadeSeconds)) : 1.5) * 1000;
 
+function createMainTrackHighlight(engine) {
+    const groups = ["[Channel1]", "[Channel2]"];
+    const green = 0x30B060;
+    const get = (group, control) => engine.getValue(group, control);
+    const key = group => get(group, "track_loaded") === 1
+        ? [get(group, "track_samples"), get(group, "track_samplerate"), get(group, "duration")].join(":")
+        : null;
+    const audible = group => key(group) !== null &&
+        get(group, "play") === 1 && get(group, "mute") === 0 &&
+        get(group, "volume") > 0;
+    const validColor = color => Number.isInteger(color) && color >= -1 && color <= 0xFFFFFF;
+    return {
+        timer: 0,
+        marked: null,
+        blockedUntil: {},
+        start: function() {
+            if (this.timer) return;
+            this.timer = engine.beginTimer(250, () => this.tick());
+            this.tick();
+        },
+        restore: function() {
+            const mark = this.marked;
+            this.marked = null;
+            // Do not write the old color to a replacement track or overwrite a manual color edit.
+            if (mark && key(mark.group) === mark.key &&
+                get(mark.group, "track_color") === green && mark.original !== green) {
+                engine.setValue(mark.group, "track_color", mark.original);
+            }
+        },
+        beforeReplace: function(group) {
+            if (this.marked && this.marked.group === group) this.restore();
+            // Let asynchronous loading finish before coloring this deck again.
+            this.blockedUntil[group] = Date.now() + 1500;
+        },
+        unloaded: function(group) {
+            if (this.marked && this.marked.group === group) this.marked = null;
+        },
+        tick: function() {
+            const reverse = get("[Mixer Profile]", "xFaderReverse") === 1;
+            const position = get("[Master]", "crossfader") * (reverse ? -1 : 1);
+            const candidates = groups.filter(group => {
+                if (!audible(group) || Date.now() < (this.blockedUntil[group] || 0)) return false;
+                const side = get(group, "orientation");
+                return !(side === 0 && position >= 1 || side === 2 && position <= -1);
+            });
+            const preferredSide = position > 0 ? 2 : 0;
+            const group = candidates.find(g => get(g, "orientation") === preferredSide) || candidates[0];
+            if (this.marked) {
+                if (this.marked.group === group && key(group) === this.marked.key) return;
+                this.restore();
+                // Allow shared track colors (Instant Doubles) to propagate before capturing the next original.
+                return;
+            }
+            if (!group) return;
+            const original = get(group, "track_color");
+            if (!validColor(original)) return;
+            this.marked = {group, key: key(group), original};
+            if (original !== green) engine.setValue(group, "track_color", green);
+        },
+        stop: function() {
+            if (this.timer) engine.stopTimer(this.timer);
+            this.timer = 0;
+            this.restore();
+            this.blockedUntil = {};
+        }
+    };
+}
+
+NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
+
 NumarkMixtrackGo.init = function() {
 
     // to disable the lights demo, from npredella@mixxxforums
@@ -691,6 +761,7 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0, 1);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
     NumarkMixtrackGo.autoNext.init();
+    NumarkMixtrackGo.mainTrackHighlight.start();
 
     // https://github.com/mixxxdj/mixxx/wiki/Serato%20sysex
     midi.sendSysexMsg(ControllerStatusSysex, ControllerStatusSysex.length);
@@ -815,6 +886,7 @@ NumarkMixtrackGo.autoNext = {
                     console.log("Mixtrack Go Auto Next: loading next library track on deck " +
                         deck.deckNumber);
                     script.triggerControl("[Playlist]", "SelectNextTrack");
+                    NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck.group);
                     script.triggerControl(deck.group, "LoadSelectedTrackAndPlay");
                 }, true);
             },
@@ -893,6 +965,7 @@ NumarkMixtrackGo.autoNext = {
 };
 
 NumarkMixtrackGo.shutdown = function() {
+    NumarkMixtrackGo.mainTrackHighlight.stop();
     if (isFadeFxOn) resetFadeFxFilters();
     NumarkMixtrackGo.tempoRecovery.stop();
     [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => {
@@ -1687,6 +1760,9 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // load status led control
     const loadConnection = engine.makeConnection(group, "track_loaded", function() {
+        if (engine.getValue(group, "track_loaded") === 0) {
+            NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
+        }
         NumarkMixtrackGo.tempoRecovery.trackChanged(group);
         isStemsTrackLoaded = false;
         if (engine.getValue(group, "track_loaded") === 1) {
@@ -2187,7 +2263,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             if (autoNextDeck) autoNextDeck.cancelPending();
         },
         load: () => loadSelectedForDeck(
-            engine, (deck, control) => script.triggerControl(deck, control),
+            engine, (deck, control) => {
+                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
+                script.triggerControl(deck, control);
+            },
             group, deckPlayFadeButton, getAutoNextDeck()
         ),
         clone: () => {
@@ -2196,12 +2275,14 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             // takes the source deck number, not a generic button value.
             loadSelectedForDeck(engine, deck => {
                 if (engine.getValue(otherDeckGroup, "track_loaded") !== 1) return;
+                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 engine.setValue(deck, "CloneFromDeck", otherDeckNumber);
             }, group, deckPlayFadeButton, getAutoNextDeck());
         },
         eject: () => {
             if (engine.getValue(group, "play") === 0 &&
                 engine.getValue(group, "track_loaded") === 1) {
+                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
                 script.triggerControl(group, "eject");
             }
         }
@@ -2270,6 +2351,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             if (value === 127) {
                 if (engine.getValue(group, "playposition") <= 0.001) {
                     engine.setValue("[Playlist]", "SelectTrackKnob", -1);
+                    NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
                     script.triggerControl(group, "LoadSelectedTrack");
                 } else {
                     engine.setValue(group, "start", 1);
