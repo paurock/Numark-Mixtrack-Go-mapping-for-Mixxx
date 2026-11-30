@@ -1113,8 +1113,16 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         const previous = this.lastPosition === null
             ? Math.round((engine.getValue("[Master]", "crossfader") + 1) * 127 / 2)
             : this.lastPosition;
+        const enteredEdge = this.lastPosition !== value && (value === 0 || value === 127);
         this.lastPosition = value;
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
+
+        // At either edge, cue the opposite deck in headphones.
+        // Leave PFL untouched between edges and on repeated MIDI reports.
+        if (enteredEdge) {
+            engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
+            engine.setValue("[Channel2]", "pfl", value === 0 ? 1 : 0);
+        }
 
         // Ignore duplicate MIDI reports: a stationary crossfader must not erase
         // a manual filter adjustment, even at an edge.
