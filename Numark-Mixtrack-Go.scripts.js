@@ -684,8 +684,7 @@ NumarkMixtrackGo.playFadeDurationMs =
 
 function createMainTrackHighlight(engine, now = Date.now) {
     const groups = ["[Channel1]", "[Channel2]"];
-    const mainColor = 0xC2185B;
-    const previewColor = 0x123B80;
+    const mainColor = 0x800020;
     const get = (group, control) => engine.getValue(group, control);
     const key = group => get(group, "track_loaded") === 1
         ? [get(group, "track_samples"), get(group, "track_samplerate"), get(group, "duration")].join(":")
@@ -737,13 +736,9 @@ function createMainTrackHighlight(engine, now = Date.now) {
             const preferredSide = position > 0 ? 2 : 0;
             const main = candidates.find(g => get(g, "orientation") === preferredSide) || candidates[0];
             const desired = new Map();
-            // MAIN wins if Instant Doubles places the same track on both decks.
-            loaded.forEach(group => {
-                const track = key(group);
-                if (!desired.has(track) || group === main) {
-                    desired.set(track, {group, color: group === main ? mainColor : previewColor});
-                }
-            });
+            // Only the track playing in MAIN receives a temporary color.
+            // A cloned track still has just one color in the library.
+            if (main) desired.set(key(main), {group: main, color: mainColor});
             for (const track of this.marks.keys()) {
                 if (!desired.has(track)) this.restore(track);
             }
@@ -752,8 +747,7 @@ function createMainTrackHighlight(engine, now = Date.now) {
                 if (!validColor(current)) continue;
                 const mark = this.marks.get(track);
                 if (mark && mark.applied === target.color) continue;
-                // Preserve the original across MAIN/preview swaps. If a user
-                // changes a color manually, use that as the new original.
+                // Preserve the original color for restoration after playback.
                 const original = mark && current === mark.applied ? mark.original : current;
                 this.marks.set(track, {original, applied: target.color});
                 if (current !== target.color) set(target.group, target.color);
