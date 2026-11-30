@@ -764,6 +764,75 @@ function createMainTrackHighlight(engine, now = Date.now) {
 
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
+const vinylEnabledSetting = engine.getSetting("vinylTransportEnabled");
+const vinylTransportEnabled = vinylEnabledSetting === true || vinylEnabledSetting === 1 ||
+    vinylEnabledSetting === "true" || vinylEnabledSetting === "1";
+const vinylSecondsSetting = engine.getSetting("vinylTransportSeconds");
+const vinylSeconds = vinylSecondsSetting === null || vinylSecondsSetting === undefined ||
+    vinylSecondsSetting === "" ? NaN : Number(vinylSecondsSetting);
+const vinylTransportMs = (Number.isFinite(vinylSeconds)
+    ? Math.max(0, Math.min(10, vinylSeconds)) : 1.5) * 1000;
+
+function createVinylTransport(engine, group, durationMs, now = Date.now) {
+    const get = control => engine.getValue(group, control);
+    const set = (control, value) => engine.setValue(group, control, value);
+    const normalRate = () => {
+        const ratio = get("rate_ratio");
+        return (Number.isFinite(ratio) && ratio > 0 ? ratio : 1) *
+            (get("reverse") === 1 ? -1 : 1);
+    };
+    return {
+        timer: 0,
+        direction: null,
+        speed: 0,
+        cancel: function(stop = false) {
+            if (!this.direction) return;
+            if (this.timer) engine.stopTimer(this.timer);
+            this.timer = 0;
+            this.direction = null;
+            if (stop) set("play", 0);
+            set("scratch2_enable", 0);
+            set("scratch2", 0);
+        },
+        toggle: function() {
+            if (get("track_loaded") !== 1) {
+                this.cancel();
+                return;
+            }
+            // Do not take over a platter being manually scratched.
+            if (!this.direction && get("scratch2_enable") === 1) return;
+            const playing = get("play") === 1;
+            const starting = this.direction ? this.direction === "out" : !playing;
+            const from = this.direction ? this.speed : (playing ? normalRate() : 0);
+            if (this.timer) engine.stopTimer(this.timer);
+            this.timer = 0;
+            this.direction = starting ? "in" : "out";
+            this.speed = from;
+            if (durationMs === 0) {
+                set("play", starting ? 1 : 0);
+                this.cancel();
+                return;
+            }
+            set("scratch2", from);
+            set("scratch2_enable", 1);
+            if (starting && !playing) set("play", 1);
+            const started = now();
+            this.timer = engine.beginTimer(10, () => {
+                if (get("track_loaded") !== 1 || get("play") !== 1 ||
+                    get("scratch2_enable") !== 1) {
+                    this.cancel();
+                    return;
+                }
+                const progress = Math.min(1, Math.max(0, (now() - started) / durationMs));
+                const target = starting ? normalRate() : 0;
+                this.speed = from + (target - from) * progress;
+                set("scratch2", this.speed);
+                if (progress === 1) this.cancel(!starting);
+            });
+        }
+    };
+}
+
 NumarkMixtrackGo.init = function() {
 
     // to disable the lights demo, from npredella@mixxxforums
@@ -986,6 +1055,7 @@ NumarkMixtrackGo.shutdown = function() {
         if (!deck) return;
         deck.modeLedRefresh.stop();
         deck.loadButton.stop();
+        deck.vinylTransport.cancel();
     });
     NumarkMixtrackGo.autoNext.shutdown();
     NumarkMixtrackGo.led.setAllOff();
@@ -1677,6 +1747,9 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     this.modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     let isStemsTrackLoaded = false;
 
+    const vinylTransport = createVinylTransport(engine, group, vinylTransportMs);
+    this.vinylTransport = vinylTransport;
+
     // Configurable fade on the main deck Play/Pause buttons.
     // The volume fader is temporarily automated; after Pause its prior value
     // is restored for the next Play (the physical fader is not motorized).
@@ -1692,6 +1765,18 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
         input: function(_channel, _control, value) {
             if (value !== 127) {
+                return;
+            }
+
+            if (vinylTransportEnabled) {
+                const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
+                if (autoNextDeck) {
+                    autoNextDeck.cancelPending();
+                    autoNextDeck.inhibitManualStop = vinylTransport.direction
+                        ? vinylTransport.direction === "in"
+                        : engine.getValue(group, "play") === 1;
+                }
+                vinylTransport.toggle();
                 return;
             }
 
@@ -1775,6 +1860,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     // load status led control
     const loadConnection = engine.makeConnection(group, "track_loaded", function() {
         if (engine.getValue(group, "track_loaded") === 0) {
+            vinylTransport.cancel();
             NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
         }
         NumarkMixtrackGo.tempoRecovery.trackChanged(group);
@@ -2214,6 +2300,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             }
 
             if (this.isPress(channel, control, value, status)) {
+                vinylTransport.cancel();
                 if (engine.getValue(group, "play") === 0 || this.vinylMode) {
                     engine.scratchEnable(this.deck,
                         this.wheelResolution,
@@ -2278,6 +2365,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         },
         load: () => loadSelectedForDeck(
             engine, (deck, control) => {
+                vinylTransport.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 script.triggerControl(deck, control);
             },
@@ -2289,6 +2377,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             // takes the source deck number, not a generic button value.
             loadSelectedForDeck(engine, deck => {
                 if (engine.getValue(otherDeckGroup, "track_loaded") !== 1) return;
+                vinylTransport.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 engine.setValue(deck, "CloneFromDeck", otherDeckNumber);
             }, group, deckPlayFadeButton, getAutoNextDeck());
@@ -2296,6 +2385,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         eject: () => {
             if (engine.getValue(group, "play") === 0 &&
                 engine.getValue(group, "track_loaded") === 1) {
+                vinylTransport.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
                 script.triggerControl(group, "eject");
             }
@@ -2365,6 +2455,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             if (value === 127) {
                 if (engine.getValue(group, "playposition") <= 0.001) {
                     engine.setValue("[Playlist]", "SelectTrackKnob", -1);
+                    vinylTransport.cancel();
                     NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
                     script.triggerControl(group, "LoadSelectedTrack");
                 } else {
