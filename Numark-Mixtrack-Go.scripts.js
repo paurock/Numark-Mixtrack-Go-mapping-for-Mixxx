@@ -638,7 +638,7 @@ const beatloopPadSizes = beatloopPadSizePresets[engine.getSetting("loopPadSizesP
 const fastScrubSecondsPerTick = 0.75;
 
 // Fade FX state
-let isFadeFxOn = false;
+let isFadeFxOn = true;
 
 // only used for it's length
 const padModes = ["hotcue", "loops", "fx", "sampler", "stems"];
