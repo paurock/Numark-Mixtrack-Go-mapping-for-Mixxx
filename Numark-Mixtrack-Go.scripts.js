@@ -900,6 +900,8 @@ NumarkMixtrackGo.autoNext = {
 NumarkMixtrackGo.shutdown = function() {
     if (isFadeFxOn) resetFadeFxFilters();
     NumarkMixtrackGo.tempoRecovery.stop();
+    if (NumarkMixtrackGo.leftDeck) NumarkMixtrackGo.leftDeck.modeLedRefresh.stop();
+    if (NumarkMixtrackGo.rightDeck) NumarkMixtrackGo.rightDeck.modeLedRefresh.stop();
     NumarkMixtrackGo.autoNext.shutdown();
     NumarkMixtrackGo.led.setAllOff();
     NumarkMixtrackGo.led.setAllShiftOff();
@@ -1023,9 +1025,40 @@ NumarkMixtrackGo.browseEncoder = {
 // Only the opposite deck's held Shift permits a pad mode change.
 NumarkMixtrackGo.modeShiftHeld = [false, false];
 
+function modeLedStates(mode) {
+    // FX uses the same two illuminated indicators as in the original mapping.
+    return [mode === 0, mode === 1 || mode === 2, mode === 2 || mode === 3, mode === 4];
+}
+
+function createModeLedRefresh(engine, render) {
+    return {
+        timer: 0,
+        stop: function() {
+            if (this.timer) engine.stopTimer(this.timer);
+            this.timer = 0;
+        },
+        shift: function(held) {
+            this.stop();
+            render();
+            // Firmware may restore its own LED state just after the MIDI event.
+            if (held) {
+                this.timer = engine.beginTimer(100, render);
+            } else {
+                this.timer = engine.beginTimer(50, () => {
+                    this.timer = 0;
+                    render();
+                }, true);
+            }
+        }
+    };
+}
+
 NumarkMixtrackGo.rightShift = {
     input: function(_channel, _control, value, status) {
         NumarkMixtrackGo.modeShiftHeld[1] = (status & 0xF0) === 0x90 && value > 0;
+        if (NumarkMixtrackGo.rightDeck) {
+            NumarkMixtrackGo.rightDeck.modeLedRefresh.shift(NumarkMixtrackGo.modeShiftHeld[1]);
+        }
     },
 };
 
@@ -1035,6 +1068,9 @@ NumarkMixtrackGo.leftShift = {
         const encoder = NumarkMixtrackGo.browseEncoder;
         encoder.leftShiftHeld = (status & 0xF0) === 0x90 && value > 0;
         NumarkMixtrackGo.modeShiftHeld[0] = encoder.leftShiftHeld;
+        if (NumarkMixtrackGo.leftDeck) {
+            NumarkMixtrackGo.leftDeck.modeLedRefresh.shift(encoder.leftShiftHeld);
+        }
         if (encoder.leftShiftHeld &&
             (encoder.normalPushHeld || encoder.pendingPushTimer !== 0)) {
             encoder.switchLibraryFocus();
@@ -1483,6 +1519,16 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     const padModesNumber = padModes.length;
     let currentPadMode = 0;
+
+    const refreshModeLeds = () => {
+        const led = NumarkMixtrackGo.led;
+        const controls = ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"];
+        modeLedStates(currentPadMode).forEach((active, index) => {
+            const [status, note] = led[controls[index]][deckIndex];
+            midi.sendShortMsg(status, note, active ? led.bright : led.dim);
+        });
+    };
+    this.modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     let isStemsTrackLoaded = false;
 
     // Configurable fade on the main deck Play/Pause buttons.
@@ -1869,11 +1915,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             console.log(error);
         }
 
-        // mode leds - controller always loads in hotcue
-        NumarkMixtrackGo.led.setModeHotcueBright(deckIndex);
-        NumarkMixtrackGo.led.setModeLoopsDim(deckIndex);
-        NumarkMixtrackGo.led.setModeSamplerDim(deckIndex);
-        NumarkMixtrackGo.led.setModeStemsDim(deckIndex);
+        refreshModeLeds();
     };
 
     // had to implement this because the midi learning tool's reverse wasn't working
@@ -1914,8 +1956,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
                 switch (currentPadMode) {
                 case 0: { // hotcue
-                    NumarkMixtrackGo.led.setModeStemsDim(deckIndex);
-                    NumarkMixtrackGo.led.setModeHotcueBright(deckIndex);
 
                     for (let i = 1; i <= 4; i++) {
                         const hotCueStatus = engine.getValue(group, `hotcue_${i}_status`);
@@ -1930,20 +1970,16 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 }
                     break;
                 case 1: // loops
-                    NumarkMixtrackGo.led.setModeHotcueDim(deckIndex);
-                    NumarkMixtrackGo.led.setModeLoopsBright(deckIndex);
 
                     NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
                     NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
                     break;
                 case 2: // fx
-                    NumarkMixtrackGo.led.setModeSamplerBright(deckIndex);
 
                     NumarkMixtrackGo.led.setAllPadsDim(deckIndex);
                     NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
                     break;
                 case 3: // sampler
-                    NumarkMixtrackGo.led.setModeLoopsDim(deckIndex);
                     NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
 
                     for (let i = 1; i <= 4; i++) {
@@ -1957,8 +1993,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                     }
                     break;
                 case 4: // stems
-                    NumarkMixtrackGo.led.setModeSamplerDim(deckIndex);
-                    NumarkMixtrackGo.led.setModeStemsBright(deckIndex);
 
                     NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
                     NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
@@ -1976,6 +2010,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                     break;
                 }
             }
+            // Reassert the actual mode even if this press was only used as Shift.
+            refreshModeLeds();
         }
     });//mode end
 
