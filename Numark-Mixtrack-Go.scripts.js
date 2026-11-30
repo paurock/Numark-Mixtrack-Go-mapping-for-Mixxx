@@ -764,6 +764,8 @@ function createMainTrackHighlight(engine, now = Date.now) {
 
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
+const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
+const allowEjectPlayingHiddenDeck = [true, 1, "true", "1"].includes(ejectHiddenSetting);
 const vinylEnabledSetting = engine.getSetting("vinylTransportEnabled");
 const vinylTransportEnabled = vinylEnabledSetting === true || vinylEnabledSetting === 1 ||
     vinylEnabledSetting === "true" || vinylEnabledSetting === "1";
@@ -1626,7 +1628,8 @@ NumarkMixtrackGo.vinylModeSwitcher = new components.Button({
     },
 });
 
-function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck) {
+function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
+    {control = "LoadSelectedTrack", allowPlaying = true, cancelTransport = () => {}} = {}) {
     const other = group === "[Channel1]" ? "[Channel2]" : "[Channel1]";
     const isHidden = () => {
         const position = engine.getValue("[Master]", "crossfader");
@@ -1638,8 +1641,8 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck) {
             engine.getValue(other, "orientation") === 2 - hiddenSide;
     };
     if (engine.getValue(group, "play") !== 0) {
-        // Never replace a playing deck that may be audible in MAIN.
-        if (!isHidden()) return;
+        // Never replace or eject a playing deck that may be audible in MAIN.
+        if (!allowPlaying || !isHidden()) return;
         if (autoNextDeck) {
             autoNextDeck.cancelPending();
             autoNextDeck.inhibitManualStop = true;
@@ -1650,6 +1653,7 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck) {
             engine.stopTimer(fadeButton.fadeTimer);
             fadeButton.fadeTimer = 0;
         }
+        cancelTransport();
         engine.setValue(group, "play", 0);
         if (fadeButton.normalVolume !== null) {
             engine.setValue(group, "volume", fadeButton.normalVolume);
@@ -1657,16 +1661,16 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck) {
         fadeButton.fadeDirection = null;
         fadeButton.normalVolume = null;
         if (engine.getValue(group, "play") !== 0) {
-            // Some engine updates arrive asynchronously. Recheck before loading.
+            // Recheck the hidden side and playback state before a deferred operation.
             engine.beginTimer(50, () => {
                 if (isHidden() && engine.getValue(group, "play") === 0) {
-                    trigger(group, "LoadSelectedTrack");
+                    trigger(group, control);
                 }
             }, true);
             return;
         }
     }
-    trigger(group, "LoadSelectedTrack");
+    trigger(group, control);
 }
 
 function createLoadGesture(engine, actions) {
@@ -2383,12 +2387,17 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             }, group, deckPlayFadeButton, getAutoNextDeck());
         },
         eject: () => {
-            if (engine.getValue(group, "play") === 0 &&
-                engine.getValue(group, "track_loaded") === 1) {
+            if (engine.getValue(group, "track_loaded") !== 1) return;
+            loadSelectedForDeck(engine, (deck, control) => {
+                if (engine.getValue(deck, "track_loaded") !== 1) return;
                 vinylTransport.cancel();
-                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
-                script.triggerControl(group, "eject");
-            }
+                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
+                script.triggerControl(deck, control);
+            }, group, deckPlayFadeButton, getAutoNextDeck(), {
+                control: "eject",
+                allowPlaying: allowEjectPlayingHiddenDeck,
+                cancelTransport: () => vinylTransport.cancel()
+            });
         }
     }));
 

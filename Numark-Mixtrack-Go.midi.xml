@@ -63,6 +63,15 @@
         </description>
       </option>
     </group>
+    <group label="Load / Eject">
+      <option variable="allowEjectPlayingHiddenDeck" label="Allow Eject Playing Hidden Deck" type="boolean" default="false">
+        <description>
+          Hold LOAD for one second to stop and eject a playing track on the deck
+          fully closed by the crossfader. Playing decks audible in MAIN remain protected.
+          When disabled, only stopped decks can be ejected.
+        </description>
+      </option>
+    </group>
     <group label="Smart Sync">
       <option variable="smartSyncMaxPercent" label="Maximum tempo deviation (%)" type="integer" min="0" max="8" step="1" default="8">
         <description>
