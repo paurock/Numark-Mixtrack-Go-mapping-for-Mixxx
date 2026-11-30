@@ -50,6 +50,15 @@
         </description>
       </option>
     </group>
+    <group label="Smart Sync">
+      <option variable="smartSyncMaxPercent" label="Maximum tempo deviation (%)" type="integer" min="0" max="8" step="1" default="8">
+        <description>
+          Maximum correction relative to the incoming track's original BPM.
+          Hold both SYNC buttons for one second to toggle Smart Sync.
+          Half-time and double-time are considered automatically.
+        </description>
+      </option>
+    </group>
     <group label="Auto Next">
       <option variable="autoNextLeftDeck" label="Enable Auto Next on Deck 1" type="boolean" default="false">
         <description>
@@ -534,42 +543,42 @@
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x90</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x80</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x91</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x81</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
