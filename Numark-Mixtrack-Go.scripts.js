@@ -1117,11 +1117,12 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         this.lastPosition = value;
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
-        // At either edge, cue the opposite deck in headphones.
-        // Leave PFL untouched between edges and on repeated MIDI reports.
+        // At either edge, cue and enable sync on the opposite deck.
+        // Leave PFL and sync untouched between edges and on repeated MIDI reports.
         if (enteredEdge) {
             engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
             engine.setValue("[Channel2]", "pfl", value === 0 ? 1 : 0);
+            engine.setValue(value === 0 ? "[Channel2]" : "[Channel1]", "sync_enabled", 1);
         }
 
         // Ignore duplicate MIDI reports: a stationary crossfader must not erase
