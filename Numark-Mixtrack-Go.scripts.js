@@ -895,8 +895,11 @@ NumarkMixtrackGo.autoNext = {
 NumarkMixtrackGo.shutdown = function() {
     if (isFadeFxOn) resetFadeFxFilters();
     NumarkMixtrackGo.tempoRecovery.stop();
-    if (NumarkMixtrackGo.leftDeck) NumarkMixtrackGo.leftDeck.modeLedRefresh.stop();
-    if (NumarkMixtrackGo.rightDeck) NumarkMixtrackGo.rightDeck.modeLedRefresh.stop();
+    [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => {
+        if (!deck) return;
+        deck.modeLedRefresh.stop();
+        deck.loadButton.stop();
+    });
     NumarkMixtrackGo.autoNext.shutdown();
     NumarkMixtrackGo.led.setAllOff();
     NumarkMixtrackGo.led.setAllShiftOff();
@@ -1509,6 +1512,66 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck) {
     trigger(group, "LoadSelectedTrack");
 }
 
+function createLoadGesture(engine, actions) {
+    return {
+        loadHeld: false,
+        longPressHandled: false,
+        doubleTap: false,
+        holdTimer: 0,
+        tapTimer: 0,
+
+        stop: function() {
+            if (this.holdTimer) engine.stopTimer(this.holdTimer);
+            if (this.tapTimer) engine.stopTimer(this.tapTimer);
+            this.holdTimer = 0;
+            this.tapTimer = 0;
+            this.loadHeld = false;
+            this.doubleTap = false;
+            this.longPressHandled = false;
+        },
+
+        input: function(_channel, _control, value, status) {
+            const pressed = (status & 0xF0) === 0x90 && value > 0;
+            if (pressed) {
+                if (this.loadHeld) return;
+                actions.cancelAutoNext();
+                this.loadHeld = true;
+                this.longPressHandled = false;
+                this.doubleTap = this.tapTimer !== 0;
+                if (this.tapTimer) {
+                    engine.stopTimer(this.tapTimer);
+                    this.tapTimer = 0;
+                }
+                this.holdTimer = engine.beginTimer(1000, () => {
+                    this.holdTimer = 0;
+                    if (!this.loadHeld) return;
+                    this.longPressHandled = true;
+                    actions.eject();
+                }, true);
+                return;
+            }
+            if (!this.loadHeld) return;
+            this.loadHeld = false;
+            if (this.holdTimer) {
+                engine.stopTimer(this.holdTimer);
+                this.holdTimer = 0;
+            }
+            if (!this.longPressHandled) {
+                if (this.doubleTap) {
+                    actions.clone();
+                } else {
+                    this.tapTimer = engine.beginTimer(300, () => {
+                        this.tapTimer = 0;
+                        actions.load();
+                    }, true);
+                }
+            }
+            this.doubleTap = false;
+            this.longPressHandled = false;
+        }
+    };
+}
+
 NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     components.Deck.call(this, deckNumber);
     const group = `[Channel${deckNumber}]`;
@@ -2114,48 +2177,35 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     const deckPlayFadeButton = this.playFadeButton;
 
-    // LOAD: short press loads on release; hold one second to eject.
-    this.loadButton = new components.Button({
-        loadHeld: false,
-        longPressHandled: false,
-        holdTimer: 0,
-        input: function(_channel, _control, value, status) {
-            const pressed = (status & 0xF0) === 0x90 && value > 0;
-            if (pressed) {
-                const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
-                if (autoNextDeck) {
-                    autoNextDeck.cancelPending();
-                }
-                if (this.loadHeld) return;
-                this.loadHeld = true;
-                this.longPressHandled = false;
-                const button = this;
-                this.holdTimer = engine.beginTimer(1000, function() {
-                    button.holdTimer = 0;
-                    if (!button.loadHeld) return;
-                    button.longPressHandled = true;
-                    if (engine.getValue(group, "play") === 0 &&
-                        engine.getValue(group, "track_loaded") === 1) {
-                        script.triggerControl(group, "eject");
-                    }
-                }, true);
-                return;
+    // LOAD: single tap loads, double tap clones the opposite deck, long hold ejects.
+    const getAutoNextDeck = () => NumarkMixtrackGo.autoNext.decks[deckNumber];
+    const otherDeckNumber = deckNumber === 1 ? 2 : 1;
+    const otherDeckGroup = `[Channel${otherDeckNumber}]`;
+    this.loadButton = new components.Button(createLoadGesture(engine, {
+        cancelAutoNext: () => {
+            const autoNextDeck = getAutoNextDeck();
+            if (autoNextDeck) autoNextDeck.cancelPending();
+        },
+        load: () => loadSelectedForDeck(
+            engine, (deck, control) => script.triggerControl(deck, control),
+            group, deckPlayFadeButton, getAutoNextDeck()
+        ),
+        clone: () => {
+            if (engine.getValue(otherDeckGroup, "track_loaded") !== 1) return;
+            // Reuse LOAD's protection for playing decks; the native clone command
+            // takes the source deck number, not a generic button value.
+            loadSelectedForDeck(engine, deck => {
+                if (engine.getValue(otherDeckGroup, "track_loaded") !== 1) return;
+                engine.setValue(deck, "CloneFromDeck", otherDeckNumber);
+            }, group, deckPlayFadeButton, getAutoNextDeck());
+        },
+        eject: () => {
+            if (engine.getValue(group, "play") === 0 &&
+                engine.getValue(group, "track_loaded") === 1) {
+                script.triggerControl(group, "eject");
             }
-            if (!this.loadHeld) return;
-            this.loadHeld = false;
-            if (this.holdTimer) {
-                engine.stopTimer(this.holdTimer);
-                this.holdTimer = 0;
-            }
-            if (!this.longPressHandled) {
-                loadSelectedForDeck(
-                    engine, (deck, control) => script.triggerControl(deck, control),
-                    group, deckPlayFadeButton, NumarkMixtrackGo.autoNext.decks[deckNumber]
-                );
-            }
-            this.longPressHandled = false;
         }
-    });
+    }));
 
     this.pflButton = new components.Button({
         input: function(_channel, _control, value, _status, group) {
