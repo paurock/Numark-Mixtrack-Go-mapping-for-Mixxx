@@ -682,9 +682,10 @@ const fadeSeconds = configuredFade === null || configuredFade === undefined ||
 NumarkMixtrackGo.playFadeDurationMs =
     (Number.isFinite(fadeSeconds) ? Math.max(0, Math.min(10, fadeSeconds)) : 1.5) * 1000;
 
-function createMainTrackHighlight(engine) {
+function createMainTrackHighlight(engine, now = Date.now) {
     const groups = ["[Channel1]", "[Channel2]"];
-    const green = 0x00FF00;
+    const mainColor = 0xC2185B;
+    const previewColor = 0x123B80;
     const get = (group, control) => engine.getValue(group, control);
     const key = group => get(group, "track_loaded") === 1
         ? [get(group, "track_samples"), get(group, "track_samplerate"), get(group, "duration")].join(":")
@@ -693,58 +694,75 @@ function createMainTrackHighlight(engine) {
         get(group, "play") === 1 && get(group, "mute") === 0 &&
         get(group, "volume") > 0;
     const validColor = color => Number.isInteger(color) && color >= -1 && color <= 0xFFFFFF;
+    const set = (group, color) => engine.setValue(group, "track_color", color);
     return {
         timer: 0,
-        marked: null,
+        marks: new Map(),
         blockedUntil: {},
         start: function() {
             if (this.timer) return;
             this.timer = engine.beginTimer(250, () => this.tick());
             this.tick();
         },
-        restore: function() {
-            const mark = this.marked;
-            this.marked = null;
-            // Do not write the old color to a replacement track or overwrite a manual color edit.
-            if (mark && key(mark.group) === mark.key &&
-                get(mark.group, "track_color") === green && mark.original !== green) {
-                engine.setValue(mark.group, "track_color", mark.original);
-            }
+        restore: function(track) {
+            const mark = this.marks.get(track);
+            if (!mark) return;
+            this.marks.delete(track);
+            const group = groups.find(g => key(g) === track && get(g, "track_color") === mark.applied);
+            // Never restore a color onto a replacement track or overwrite a manual edit.
+            if (group && mark.original !== mark.applied) set(group, mark.original);
         },
         beforeReplace: function(group) {
-            if (this.marked && this.marked.group === group) this.restore();
-            // Let asynchronous loading finish before coloring this deck again.
-            this.blockedUntil[group] = Date.now() + 1500;
+            const track = key(group);
+            if (!groups.some(g => g !== group && key(g) === track)) this.restore(track);
+            this.blockedUntil[group] = now() + 1500;
         },
         unloaded: function(group) {
-            if (this.marked && this.marked.group === group) this.marked = null;
+            // A shared track may still be accessible through the opposite deck.
+            for (const track of this.marks.keys()) {
+                if (!groups.some(g => g !== group && key(g) === track)) {
+                    if (key(group) !== track) this.marks.delete(track);
+                }
+            }
         },
         tick: function() {
             const reverse = get("[Mixer Profile]", "xFaderReverse") === 1;
             const position = get("[Master]", "crossfader") * (reverse ? -1 : 1);
-            const candidates = groups.filter(group => {
-                if (!audible(group) || Date.now() < (this.blockedUntil[group] || 0)) return false;
+            const loaded = groups.filter(g => key(g) !== null && now() >= (this.blockedUntil[g] || 0));
+            const candidates = loaded.filter(group => {
+                if (!audible(group)) return false;
                 const side = get(group, "orientation");
                 return !(side === 0 && position >= 1 || side === 2 && position <= -1);
             });
             const preferredSide = position > 0 ? 2 : 0;
-            const group = candidates.find(g => get(g, "orientation") === preferredSide) || candidates[0];
-            if (this.marked) {
-                if (this.marked.group === group && key(group) === this.marked.key) return;
-                this.restore();
-                // Allow shared track colors (Instant Doubles) to propagate before capturing the next original.
-                return;
+            const main = candidates.find(g => get(g, "orientation") === preferredSide) || candidates[0];
+            const desired = new Map();
+            // MAIN wins if Instant Doubles places the same track on both decks.
+            loaded.forEach(group => {
+                const track = key(group);
+                if (!desired.has(track) || group === main) {
+                    desired.set(track, {group, color: group === main ? mainColor : previewColor});
+                }
+            });
+            for (const track of this.marks.keys()) {
+                if (!desired.has(track)) this.restore(track);
             }
-            if (!group) return;
-            const original = get(group, "track_color");
-            if (!validColor(original)) return;
-            this.marked = {group, key: key(group), original};
-            if (original !== green) engine.setValue(group, "track_color", green);
+            for (const [track, target] of desired) {
+                const current = get(target.group, "track_color");
+                if (!validColor(current)) continue;
+                const mark = this.marks.get(track);
+                if (mark && mark.applied === target.color) continue;
+                // Preserve the original across MAIN/preview swaps. If a user
+                // changes a color manually, use that as the new original.
+                const original = mark && current === mark.applied ? mark.original : current;
+                this.marks.set(track, {original, applied: target.color});
+                if (current !== target.color) set(target.group, target.color);
+            }
         },
         stop: function() {
             if (this.timer) engine.stopTimer(this.timer);
             this.timer = 0;
-            this.restore();
+            for (const track of this.marks.keys()) this.restore(track);
             this.blockedUntil = {};
         }
     };
