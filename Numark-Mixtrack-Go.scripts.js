@@ -684,7 +684,7 @@ NumarkMixtrackGo.playFadeDurationMs =
 
 function createMainTrackHighlight(engine) {
     const groups = ["[Channel1]", "[Channel2]"];
-    const green = 0x30B060;
+    const green = 0x00FF00;
     const get = (group, control) => engine.getValue(group, control);
     const key = group => get(group, "track_loaded") === 1
         ? [get(group, "track_samples"), get(group, "track_samplerate"), get(group, "duration")].join(":")
@@ -762,6 +762,8 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
+    // Smart Sync is enabled on startup; the two-SYNC hold still toggles it.
+    if (!NumarkMixtrackGo.tempoRecovery.enabled) NumarkMixtrackGo.tempoRecovery.toggle();
 
     // https://github.com/mixxxdj/mixxx/wiki/Serato%20sysex
     midi.sendSysexMsg(ControllerStatusSysex, ControllerStatusSysex.length);
