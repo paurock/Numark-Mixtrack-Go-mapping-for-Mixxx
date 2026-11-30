@@ -163,6 +163,22 @@
         <options><script-binding/></options>
       </control>
       <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightShift.input</key>
+        <description>right_mode_shift_long_press_on</description>
+        <status>0x91</status>
+        <midino>0x20</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightShift.input</key>
+        <description>right_mode_shift_long_press_off</description>
+        <status>0x81</status>
+        <midino>0x20</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
         <group>[Library]</group>
         <key>NumarkMixtrackGo.browseEncoder.input</key>
         <description>browse_encoder_rotate_shift</description>
@@ -422,6 +438,14 @@
         <options>
           <script-binding/>
         </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightDeck.mode.input</key>
+        <description>right_mode_shift_release</description>
+        <status>0x85</status>
+        <midino>0x00</midino>
+        <options><script-binding/></options>
       </control>
       <!-- jog wheel -->
       <control>

@@ -53,7 +53,7 @@ NumarkMixtrackGo.controls = {
     "rate_lsb": [[0xB0, 0x29], [0xB1, 0x29]],
     "rate_msb": [[0xB0, 0x09], [0xB1, 0x09]],
     "mode": [[0x94, 0x00], [0x91, 0x50]],
-    "mode_long_press": [[0x90, 0x20], [0x91, 0x20]], // not used atm
+    "mode_long_press": [[0x90, 0x20], [0x91, 0x20]],
 
     "jog_touch_press": [[0x90, 0x50], [0x91, 0x50]],
     "jog_touch_release": [[0x80, 0x50], [0x81, 0x50]],
@@ -1019,11 +1019,22 @@ NumarkMixtrackGo.browseEncoder = {
     },
 };
 
-// Long-held left MODE is emitted by the controller as a separate Shift note.
+// Long-held MODE emits a separate Shift note on each deck.
+// Only the opposite deck's held Shift permits a pad mode change.
+NumarkMixtrackGo.modeShiftHeld = [false, false];
+
+NumarkMixtrackGo.rightShift = {
+    input: function(_channel, _control, value, status) {
+        NumarkMixtrackGo.modeShiftHeld[1] = (status & 0xF0) === 0x90 && value > 0;
+    },
+};
+
+// Preserve the left Shift's existing library encoder behavior.
 NumarkMixtrackGo.leftShift = {
     input: function(_channel, _control, value, status) {
         const encoder = NumarkMixtrackGo.browseEncoder;
         encoder.leftShiftHeld = (status & 0xF0) === 0x90 && value > 0;
+        NumarkMixtrackGo.modeShiftHeld[0] = encoder.leftShiftHeld;
         if (encoder.leftShiftHeld &&
             (encoder.normalPushHeld || encoder.pendingPushTimer !== 0)) {
             encoder.switchLibraryFocus();
@@ -1890,10 +1901,11 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             engine.setValue(group, "rate", invertedRate);
         }
     });
-    // changes the mode and sets the pad leds accordingly
+    // Change pad mode only while the opposite deck's Shift is held.
     this.mode = new components.Button({
-        input: function(_channel, _control, value) {
-            if (value === 127) {
+        input: function(_channel, _control, value, status) {
+            if ((status & 0xF0) === 0x90 && value === 127 &&
+                NumarkMixtrackGo.modeShiftHeld[1 - deckIndex]) {
                 if (currentPadMode < padModesNumber - 1) {
                     currentPadMode = currentPadMode + 1;
                 } else {
