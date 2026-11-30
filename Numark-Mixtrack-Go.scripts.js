@@ -899,6 +899,7 @@ NumarkMixtrackGo.autoNext = {
 
 NumarkMixtrackGo.shutdown = function() {
     if (isFadeFxOn) resetFadeFxFilters();
+    NumarkMixtrackGo.tempoRecovery.stop();
     NumarkMixtrackGo.autoNext.shutdown();
     NumarkMixtrackGo.led.setAllOff();
     NumarkMixtrackGo.led.setAllShiftOff();
@@ -1107,6 +1108,123 @@ NumarkMixtrackGo.fadeFx = new components.Button({
     },
 });
 
+function createTempoRecovery(engine) {
+    const interval = 250;
+    return {
+        timer: 0,
+        edge: null,
+        session: null,
+        shouldRecover: false,
+
+        stop: function() {
+            if (this.timer) engine.stopTimer(this.timer);
+            this.timer = 0;
+            this.session = null;
+        },
+
+        cancelManual: function(group) {
+            if (this.session && this.session.main === group) {
+                this.shouldRecover = false;
+                this.stop();
+            }
+        },
+
+        enter: function(value) {
+            this.stop();
+            if (this.edge !== null && this.edge !== value) this.shouldRecover = true;
+            this.edge = value;
+            const main = value === 0 ? "[Channel1]" : "[Channel2]";
+            const other = value === 0 ? "[Channel2]" : "[Channel1]";
+            this.session = { main, other, stage: 0 };
+            this.timer = engine.beginTimer(interval, () => this.tick());
+        },
+
+        tick: function() {
+            const state = this.session;
+            if (!state) return;
+            const { main, other } = state;
+            const get = key => engine.getValue(main, key);
+
+            if (state.stage === 0) {
+                if (!get("play") || !get("track_loaded") || !(get("file_bpm") > 0)) return;
+                // Keep the audible deck as tempo reference throughout the next mix.
+                if (!get("sync_leader")) engine.setValue(main, "sync_leader", 1);
+                state.stage = 1;
+                return;
+            }
+
+            if (!get("play") || !get("track_loaded") || !get("sync_leader")) {
+                this.shouldRecover = false;
+                this.stop();
+                return;
+            }
+
+            if (state.stage === 1) {
+                if (!engine.getValue(other, "sync_mode")) engine.setValue(other, "sync_mode", 1);
+                if (!this.shouldRecover) {
+                    this.stop();
+                    return;
+                }
+                const rate = get("rate");
+                const position = get("playposition");
+                const duration = get("duration");
+                const range = get("rateRange");
+                if (![rate, position, duration, range].every(Number.isFinite) ||
+                    duration <= 0 || range <= 0 || Math.abs(rate) < 0.00001) {
+                    this.shouldRecover = false;
+                    this.stop();
+                    return;
+                }
+                state.stage = 2;
+                state.fileBpm = get("file_bpm");
+                state.duration = duration;
+                state.range = range;
+                state.initialRate = rate;
+                state.lastRate = rate;
+                state.lastPosition = position;
+                state.progress = 0;
+                // Prefer the midpoint, but never force a sudden speed change after it.
+                state.distance = Math.max(0.5 - position, 30 / duration);
+                return;
+            }
+
+            const rate = get("rate");
+            const position = get("playposition");
+            if (get("file_bpm") !== state.fileBpm || get("duration") !== state.duration ||
+                get("rateRange") !== state.range || !Number.isFinite(rate) ||
+                !Number.isFinite(position) || Math.abs(rate - state.lastRate) > 0.001) {
+                this.shouldRecover = false;
+                this.stop();
+                return;
+            }
+
+            // Count actual forward playback only; ignore seeks and backward motion.
+            const delta = position - state.lastPosition;
+            state.lastPosition = position;
+            if (delta <= 0 || delta * state.duration > 2) return;
+            const progress = state.progress + delta / state.distance;
+            state.progress = progress >= 1 - 1e-9 ? 1 : progress;
+            const p = state.progress;
+            const eased = p * p * (3 - 2 * p);
+            const target = state.initialRate * (1 - eased);
+            // Cap tempo correction at 0.1% of original speed per second.
+            const maxStep = 0.00025 / state.range;
+            const next = Math.abs(target - rate) <= maxStep
+                ? target
+                : rate + Math.sign(target - rate) * maxStep;
+            engine.setValue(main, "rate", next);
+            state.lastRate = next;
+            if (p === 1 && Math.abs(next) < 0.00001) {
+                engine.setValue(main, "rate", 0);
+                this.shouldRecover = false;
+                this.stop();
+            }
+        }
+    };
+}
+
+NumarkMixtrackGo.tempoRecovery = createTempoRecovery(engine);
+
 NumarkMixtrackGo.crossFader = new components.Pot({
     lastPosition: null,
     input: function(_channel, _control, value) {
@@ -1117,12 +1235,13 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         this.lastPosition = value;
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
-        // At either edge, cue and enable sync on the opposite deck.
-        // Leave PFL and sync untouched between edges and on repeated MIDI reports.
+        // Freeze tempo recovery during the mix; switch the leader at the next edge.
+        if (value !== 0 && value !== 127) NumarkMixtrackGo.tempoRecovery.stop();
+
         if (enteredEdge) {
             engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
             engine.setValue("[Channel2]", "pfl", value === 0 ? 1 : 0);
-            engine.setValue(value === 0 ? "[Channel2]" : "[Channel1]", "sync_enabled", 1);
+            NumarkMixtrackGo.tempoRecovery.enter(value);
         }
 
         // Ignore duplicate MIDI reports: a stationary crossfader must not erase
@@ -1589,6 +1708,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             // (the midi learning tool invert was failing and this is why i needed to implement the control in js)
             const invertedRate = rate * -1;
 
+            NumarkMixtrackGo.tempoRecovery.cancelManual(group);
             engine.setValue(group, "rate", invertedRate);
         }
     });
