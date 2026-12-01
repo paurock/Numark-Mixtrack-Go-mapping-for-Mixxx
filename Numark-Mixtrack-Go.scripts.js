@@ -1784,6 +1784,15 @@ function createHotcueGesture(engine, group, isHotcueMode, trigger, windowMs, now
             for (const pad of pending.keys()) discard(pad);
             held.clear();
         },
+        clear: function(pad, value, status) {
+            if ((status & 0xF0) !== 0x90 || value <= 0) return;
+            // Cancel this pad's pending jump or double tap before deleting.
+            discard(pad);
+            held.delete(pad);
+            if (isHotcueMode() && key() !== null) {
+                trigger(group, control(pad, "clear"));
+            }
+        },
         input: function(pad, value, status) {
             const pressed = (status & 0xF0) === 0x90 && value > 0;
             if (!pressed) {
@@ -2606,8 +2615,9 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 case 0: // hotcue
                     if (control === 0x14 + this.padNumber - 1) {
                         hotcueGesture.input(this.padNumber, value, status);
+                    } else if (control === 0x1C + this.padNumber - 1) {
+                        hotcueGesture.clear(this.padNumber, value, status);
                     }
-                    // Shift + Hot Cue no longer deletes a marker.
                     break;
                 case 1: // loops
                     if (value === 127) {
