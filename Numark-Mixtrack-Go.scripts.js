@@ -1642,7 +1642,11 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
         const position = engine.getValue("[Master]", "crossfader");
         const reverse = engine.getValue("[Mixer Profile]", "xFaderReverse") === 1;
         const effective = reverse ? -position : position;
-        const hiddenSide = effective === -1 ? 2 : effective === 1 ? 0 : null;
+        // 10% of the distance from the center to either edge.
+        // This is a LOAD gesture policy, not a guarantee of acoustic silence.
+        const inactiveThreshold = 0.1;
+        const hiddenSide = effective <= -inactiveThreshold ? 2
+            : effective >= inactiveThreshold ? 0 : null;
         return hiddenSide !== null &&
             engine.getValue(group, "orientation") === hiddenSide &&
             engine.getValue(other, "orientation") === 2 - hiddenSide;
@@ -1675,7 +1679,7 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
 
     // The library rejects loads into playing decks. Always allow the
     // asynchronous stop to reach the engine before triggering a replacement.
-    // Abort if the deck becomes audible or does not stop within 500 ms.
+    // Abort if the deck is no longer classified as inactive or does not stop within 500 ms.
     let attempts = 0;
     const waitForStop = () => {
         fadeButton.loadWaitTimer = engine.beginTimer(50, () => {
@@ -1686,7 +1690,7 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
             }
             suppressAutoNext();
             if (engine.getValue(group, "play") === 0) {
-                log(`${control}: hidden deck stopped, executing`);
+                log(`${control}: inactive deck stopped, executing`);
                 trigger(group, control);
                 return;
             }

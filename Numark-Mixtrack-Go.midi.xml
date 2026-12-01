@@ -66,8 +66,10 @@
     <group label="Load / Eject">
       <option variable="allowEjectPlayingHiddenDeck" label="Allow Eject Playing Hidden Deck" type="boolean" default="false">
         <description>
-          Hold LOAD for one second to stop and eject a playing track on the deck
-          fully closed by the crossfader. Playing decks audible in MAIN remain protected.
+          Hold LOAD for one second to stop and eject a playing track on the less
+          favored deck when the crossfader is at least 10% of the center-to-edge
+          distance toward the opposite deck. The center zone and favored playing
+          deck remain protected. The less favored deck may still be audible.
           When disabled, only stopped decks can be ejected.
         </description>
       </option>
