@@ -1057,6 +1057,7 @@ NumarkMixtrackGo.shutdown = function() {
         if (!deck) return;
         deck.modeLedRefresh.stop();
         deck.loadButton.stop();
+        cancelPendingDeckLoad(engine, deck.playFadeButton);
         deck.vinylTransport.cancel();
     });
     NumarkMixtrackGo.autoNext.shutdown();
@@ -1628,8 +1629,14 @@ NumarkMixtrackGo.vinylModeSwitcher = new components.Button({
     },
 });
 
+function cancelPendingDeckLoad(engine, fadeButton) {
+    if (fadeButton.loadWaitTimer) engine.stopTimer(fadeButton.loadWaitTimer);
+    fadeButton.loadWaitTimer = 0;
+}
+
 function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
-    {control = "LoadSelectedTrack", allowPlaying = true, cancelTransport = () => {}} = {}) {
+    {control = "LoadSelectedTrack", allowPlaying = true, cancelTransport = () => {}, log = () => {}} = {}) {
+    cancelPendingDeckLoad(engine, fadeButton);
     const other = group === "[Channel1]" ? "[Channel2]" : "[Channel1]";
     const isHidden = () => {
         const position = engine.getValue("[Master]", "crossfader");
@@ -1640,37 +1647,54 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
             engine.getValue(group, "orientation") === hiddenSide &&
             engine.getValue(other, "orientation") === 2 - hiddenSide;
     };
-    if (engine.getValue(group, "play") !== 0) {
-        // Never replace or eject a playing deck that may be audible in MAIN.
-        if (!allowPlaying || !isHidden()) return;
-        if (autoNextDeck) {
-            autoNextDeck.cancelPending();
-            autoNextDeck.inhibitManualStop = true;
-            autoNextDeck.nearEndWhilePlaying = false;
-            autoNextDeck.wasPlaying = false;
-        }
-        if (fadeButton.fadeTimer) {
-            engine.stopTimer(fadeButton.fadeTimer);
-            fadeButton.fadeTimer = 0;
-        }
-        cancelTransport();
-        engine.setValue(group, "play", 0);
-        if (fadeButton.normalVolume !== null) {
-            engine.setValue(group, "volume", fadeButton.normalVolume);
-        }
-        fadeButton.fadeDirection = null;
-        fadeButton.normalVolume = null;
-        if (engine.getValue(group, "play") !== 0) {
-            // Recheck the hidden side and playback state before a deferred operation.
-            engine.beginTimer(50, () => {
-                if (isHidden() && engine.getValue(group, "play") === 0) {
-                    trigger(group, control);
-                }
-            }, true);
-            return;
-        }
+    const suppressAutoNext = () => {
+        if (!autoNextDeck) return;
+        autoNextDeck.cancelPending();
+        autoNextDeck.inhibitManualStop = true;
+        autoNextDeck.nearEndWhilePlaying = false;
+        autoNextDeck.wasPlaying = false;
+    };
+    if (engine.getValue(group, "play") === 0) {
+        trigger(group, control);
+        return;
     }
-    trigger(group, control);
+    if (!allowPlaying || !isHidden()) {
+        log(`${control} blocked: play=${engine.getValue(group, "play")}, crossfader=${engine.getValue("[Master]", "crossfader")}, orientation=${engine.getValue(group, "orientation")}, otherOrientation=${engine.getValue(other, "orientation")}`);
+        return;
+    }
+    suppressAutoNext();
+    if (fadeButton.fadeTimer) engine.stopTimer(fadeButton.fadeTimer);
+    fadeButton.fadeTimer = 0;
+    cancelTransport();
+    engine.setValue(group, "play", 0);
+    if (fadeButton.normalVolume !== null) {
+        engine.setValue(group, "volume", fadeButton.normalVolume);
+    }
+    fadeButton.fadeDirection = null;
+    fadeButton.normalVolume = null;
+
+    // The library rejects loads into playing decks. Always allow the
+    // asynchronous stop to reach the engine before triggering a replacement.
+    // Abort if the deck becomes audible or does not stop within 500 ms.
+    let attempts = 0;
+    const waitForStop = () => {
+        fadeButton.loadWaitTimer = engine.beginTimer(50, () => {
+            fadeButton.loadWaitTimer = 0;
+            if (!isHidden()) {
+                log(`${control} cancelled: crossfader moved`);
+                return;
+            }
+            suppressAutoNext();
+            if (engine.getValue(group, "play") === 0) {
+                log(`${control}: hidden deck stopped, executing`);
+                trigger(group, control);
+                return;
+            }
+            if (++attempts < 10) waitForStop();
+            else log(`${control} cancelled: deck did not stop`);
+        }, true);
+    };
+    waitForStop();
 }
 
 function createLoadGesture(engine, actions) {
@@ -1761,6 +1785,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         fadeDurationMs: NumarkMixtrackGo.playFadeDurationMs,
         fadeIntervalMs: 25,
         fadeTimer: 0,
+        loadWaitTimer: 0,
         fadeStep: 0,
         fadeFrom: 0,
         fadeTo: 0,
@@ -1772,6 +1797,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 return;
             }
 
+            cancelPendingDeckLoad(engine, this);
             if (vinylTransportEnabled) {
                 const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
                 if (autoNextDeck) {
@@ -1861,8 +1887,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         }
     });
 
+    const deckPlayFadeButtonForLoad = this.playFadeButton;
     // load status led control
     const loadConnection = engine.makeConnection(group, "track_loaded", function() {
+        cancelPendingDeckLoad(engine, deckPlayFadeButtonForLoad);
         if (engine.getValue(group, "track_loaded") === 0) {
             vinylTransport.cancel();
             NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
@@ -2357,6 +2385,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     });
 
     const deckPlayFadeButton = this.playFadeButton;
+    const logLoad = message => console.log("Mixtrack Go LOAD " + group + ": " + message);
 
     // LOAD: single tap loads, double tap clones the opposite deck, long hold ejects.
     const getAutoNextDeck = () => NumarkMixtrackGo.autoNext.decks[deckNumber];
@@ -2364,6 +2393,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     const otherDeckGroup = `[Channel${otherDeckNumber}]`;
     this.loadButton = new components.Button(createLoadGesture(engine, {
         cancelAutoNext: () => {
+            cancelPendingDeckLoad(engine, deckPlayFadeButton);
             const autoNextDeck = getAutoNextDeck();
             if (autoNextDeck) autoNextDeck.cancelPending();
         },
@@ -2373,7 +2403,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 script.triggerControl(deck, control);
             },
-            group, deckPlayFadeButton, getAutoNextDeck()
+            group, deckPlayFadeButton, getAutoNextDeck(), {
+                cancelTransport: () => vinylTransport.cancel(),
+                log: logLoad
+            }
         ),
         clone: () => {
             if (engine.getValue(otherDeckGroup, "track_loaded") !== 1) return;
@@ -2384,7 +2417,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 vinylTransport.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 engine.setValue(deck, "CloneFromDeck", otherDeckNumber);
-            }, group, deckPlayFadeButton, getAutoNextDeck());
+            }, group, deckPlayFadeButton, getAutoNextDeck(), {
+                cancelTransport: () => vinylTransport.cancel(),
+                log: logLoad
+            });
         },
         eject: () => {
             if (engine.getValue(group, "track_loaded") !== 1) return;
@@ -2396,7 +2432,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             }, group, deckPlayFadeButton, getAutoNextDeck(), {
                 control: "eject",
                 allowPlaying: allowEjectPlayingHiddenDeck,
-                cancelTransport: () => vinylTransport.cancel()
+                cancelTransport: () => vinylTransport.cancel(),
+                log: logLoad
             });
         }
     }));
