@@ -836,7 +836,6 @@ function createVinylTransport(engine, group, durationMs, now = Date.now) {
 }
 
 NumarkMixtrackGo.init = function() {
-    console.log("Mixtrack Go Hot Cue: strict double tap window = " + hotcueDoubleTapMs + " ms");
 
     // to disable the lights demo, from npredella@mixxxforums
     midi.sendSysexMsg(IdentityRequestSysex, IdentityRequestSysex.length);
@@ -1058,7 +1057,6 @@ NumarkMixtrackGo.shutdown = function() {
         if (!deck) return;
         deck.modeLedRefresh.stop();
         deck.loadButton.stop();
-        deck.hotcueGesture.cancel();
         deck.vinylTransport.cancel();
     });
     NumarkMixtrackGo.autoNext.shutdown();
@@ -1735,114 +1733,12 @@ function createLoadGesture(engine, actions) {
     };
 }
 
-const hotcueDoubleTapSetting = Number(engine.getSetting("hotcueDoubleTapMs"));
-const hotcueDoubleTapMs = Number.isFinite(hotcueDoubleTapSetting) && hotcueDoubleTapSetting > 0
-    ? Math.max(50, Math.min(300, Math.round(hotcueDoubleTapSetting))) : 120;
-
-function createHotcueGesture(engine, group, isHotcueMode, trigger, windowMs, now = Date.now, log = () => {}) {
-    const get = control => engine.getValue(group, control);
-    const control = (pad, action) => `hotcue_${pad}_${action}`;
-    const key = () => get("track_loaded") === 1
-        ? [get("track_samples"), get("track_samplerate"), get("duration")].join(":")
-        : null;
-    const pending = new Map();
-    const held = new Set();
-    const valid = gesture => isHotcueMode() && key() !== null && key() === gesture.track;
-    const discard = pad => {
-        const gesture = pending.get(pad);
-        pending.delete(pad);
-        if (gesture && gesture.timer) engine.stopTimer(gesture.timer);
-        return gesture;
-    };
-    const finishSingle = gesture => {
-        if (!gesture.wasEmpty && valid(gesture) &&
-            get(control(gesture.pad, "status")) === 1) {
-            log(`pad ${gesture.pad}: single after ${now() - gesture.started} ms`);
-            trigger(group, control(gesture.pad, "gotoandplay"));
-        }
-    };
-    const arm = gesture => {
-        const remaining = Math.max(20, gesture.deadline - now());
-        gesture.timer = engine.beginTimer(remaining, () => {
-            if (pending.get(gesture.pad) !== gesture) return;
-            gesture.timer = 0;
-            if (!valid(gesture)) {
-                pending.delete(gesture.pad);
-                return;
-            }
-            // Qt coarse timers may wake early. Never jump before the deadline.
-            if (now() < gesture.deadline) {
-                arm(gesture);
-                return;
-            }
-            pending.delete(gesture.pad);
-            finishSingle(gesture);
-        }, true);
-    };
-    return {
-        cancel: function() {
-            for (const pad of pending.keys()) discard(pad);
-            held.clear();
-        },
-        clear: function(pad, value, status) {
-            if ((status & 0xF0) !== 0x90 || value <= 0) return;
-            // Cancel this pad's pending jump or double tap before deleting.
-            discard(pad);
-            held.delete(pad);
-            if (isHotcueMode() && key() !== null) {
-                trigger(group, control(pad, "clear"));
-            }
-        },
-        input: function(pad, value, status) {
-            const pressed = (status & 0xF0) === 0x90 && value > 0;
-            if (!pressed) {
-                held.delete(pad);
-                return;
-            }
-            if (held.has(pad)) return;
-            held.add(pad);
-            const track = key();
-            if (!isHotcueMode() || track === null) return;
-            const started = now();
-            const previous = discard(pad);
-            if (previous && valid(previous)) {
-                if (started <= previous.deadline) {
-                    const cueStatus = get(control(pad, "status"));
-                    if (cueStatus === 1 || cueStatus === 0) {
-                        log(`pad ${pad}: double after ${started - previous.started} ms`);
-                        // Cancel the delayed jump before changing the marker.
-                        if (cueStatus === 1) trigger(group, control(pad, "clear"));
-                        trigger(group, control(pad, "set"));
-                    }
-                    return;
-                }
-                // A second press outside the window is a separate gesture,
-                // even if the timer callback was delayed by the event loop.
-                finishSingle(previous);
-            }
-            const cueStatus = get(control(pad, "status"));
-            if (cueStatus !== 0 && cueStatus !== 1) return;
-            const wasEmpty = cueStatus === 0;
-            if (wasEmpty) trigger(group, control(pad, "set"));
-            const gesture = {pad, track, wasEmpty, started, deadline: started + windowMs, timer: 0};
-            pending.set(pad, gesture);
-            arm(gesture);
-        }
-    };
-}
-
 NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     components.Deck.call(this, deckNumber);
     const group = `[Channel${deckNumber}]`;
 
     const padModesNumber = padModes.length;
     let currentPadMode = 0;
-    const hotcueGesture = createHotcueGesture(engine, group, () => currentPadMode === 0,
-        (deck, control) => {
-            engine.setValue(deck, control, 1);
-            engine.setValue(deck, control, 0);
-        }, hotcueDoubleTapMs, Date.now, message => console.log("Mixtrack Go Hot Cue " + group + ": " + message));
-    this.hotcueGesture = hotcueGesture;
 
     const refreshModeLeds = () => {
         const led = NumarkMixtrackGo.led;
@@ -1967,7 +1863,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // load status led control
     const loadConnection = engine.makeConnection(group, "track_loaded", function() {
-        hotcueGesture.cancel();
         if (engine.getValue(group, "track_loaded") === 0) {
             vinylTransport.cancel();
             NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
@@ -2292,7 +2187,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         input: function(_channel, _control, value, status) {
             if ((status & 0xF0) === 0x90 && value === 127 &&
                 NumarkMixtrackGo.modeShiftHeld[1 - deckIndex]) {
-                hotcueGesture.cancel();
                 if (currentPadMode < padModesNumber - 1) {
                     currentPadMode = currentPadMode + 1;
                 } else {
@@ -2476,7 +2370,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         load: () => loadSelectedForDeck(
             engine, (deck, control) => {
                 vinylTransport.cancel();
-                hotcueGesture.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 script.triggerControl(deck, control);
             },
@@ -2489,7 +2382,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             loadSelectedForDeck(engine, deck => {
                 if (engine.getValue(otherDeckGroup, "track_loaded") !== 1) return;
                 vinylTransport.cancel();
-                hotcueGesture.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 engine.setValue(deck, "CloneFromDeck", otherDeckNumber);
             }, group, deckPlayFadeButton, getAutoNextDeck());
@@ -2499,7 +2391,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             loadSelectedForDeck(engine, (deck, control) => {
                 if (engine.getValue(deck, "track_loaded") !== 1) return;
                 vinylTransport.cancel();
-                hotcueGesture.cancel();
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck);
                 script.triggerControl(deck, control);
             }, group, deckPlayFadeButton, getAutoNextDeck(), {
@@ -2574,7 +2465,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 if (engine.getValue(group, "playposition") <= 0.001) {
                     engine.setValue("[Playlist]", "SelectTrackKnob", -1);
                     vinylTransport.cancel();
-                    hotcueGesture.cancel();
                     NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
                     script.triggerControl(group, "LoadSelectedTrack");
                 } else {
@@ -2601,6 +2491,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     for (let i = 0; i < 4; i++) {
         this.pads[i] = new components.Button({
             padNumber: i+1,
+            hotcueStatusControl: `hotcue_${(i+1)}_status`,
+            hotcueSetControl: `hotcue_${(i+1)}_set`,
+            hotcueGoToAndPlayControl: `hotcue_${(i+1)}_gotoandplay`,
+            hotcueClearControl: `hotcue_${(i+1)}_clear`,
             effectUnitGroup: `[EffectRack1_EffectUnit${(i+1)}]`,
             effectUnitEffect1Group: `[EffectRack1_EffectUnit${(i+1)}_Effect1]`,
             effectEnableControl: `group_${group}_enable`,
@@ -2610,13 +2504,22 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             samplerHoldTimer: 0,
             stemGroup: `[Channel${deckNumber}_Stem${(i+1)}]`,
 
-            input: function(_channel, control, value, status) {
+            input: function(_channel, control, value) {
                 switch (currentPadMode) {
                 case 0: // hotcue
-                    if (control === 0x14 + this.padNumber - 1) {
-                        hotcueGesture.input(this.padNumber, value, status);
-                    } else if (control === 0x1C + this.padNumber - 1) {
-                        hotcueGesture.clear(this.padNumber, value, status);
+                    if (value === 127) {
+                        if (control === 0x14 || control === 0x15 || control === 0x16 || control === 0x17) {
+                            if (engine.getValue(group, this.hotcueStatusControl) === 0) {
+                                engine.setValue(group, this.hotcueSetControl, 1);
+                            } else if (engine.getValue(group, this.hotcueStatusControl) === 1) {
+                                engine.setValue(group, this.hotcueGoToAndPlayControl, 1);
+                            } else { //status = 2
+                                //Hotcue X is active (saved loop is enabled or hotcue is previewing)
+                                console.log("ignoring hotcue status 2");
+                            }
+                        } else { //control = 0x1C or 0x1D or 0x1E or 0x1F
+                            engine.setValue(group, this.hotcueClearControl, 1);
+                        }
                     }
                     break;
                 case 1: // loops
