@@ -28,6 +28,14 @@
         </description>
       </option>
     </group>
+    <group label="Hot Cue">
+      <option variable="hotcueStartsPlayback" label="Start playback on Hot Cue press" type="boolean" default="false">
+        <description>
+          When disabled, pressing an existing Hot Cue only seeks to its position without changing playback state.
+          When enabled, pressing an existing Hot Cue also starts playback.
+        </description>
+      </option>
+    </group>
     <group label="Loops">
       <option variable="loopPadSizesPreset" label="Loop pad sizes in loops mode (beats)" type="enum">
         <value label="1, 2, 4, 8" default="true">0</value>
