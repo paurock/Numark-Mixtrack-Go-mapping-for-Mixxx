@@ -764,6 +764,7 @@ function createMainTrackHighlight(engine, now = Date.now) {
 
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
+const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
 const allowEjectPlayingHiddenDeck = [true, 1, "true", "1"].includes(ejectHiddenSetting);
 const vinylEnabledSetting = engine.getSetting("vinylTransportEnabled");
@@ -2534,7 +2535,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             padNumber: i+1,
             hotcueStatusControl: `hotcue_${(i+1)}_status`,
             hotcueSetControl: `hotcue_${(i+1)}_set`,
-            hotcueGoToAndPlayControl: `hotcue_${(i+1)}_gotoandplay`,
+            hotcueGotoControl: `hotcue_${(i+1)}_${hotcueStartsPlayback ? "gotoandplay" : "goto"}`,
             hotcueClearControl: `hotcue_${(i+1)}_clear`,
             effectUnitGroup: `[EffectRack1_EffectUnit${(i+1)}]`,
             effectUnitEffect1Group: `[EffectRack1_EffectUnit${(i+1)}_Effect1]`,
@@ -2553,7 +2554,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                             if (engine.getValue(group, this.hotcueStatusControl) === 0) {
                                 engine.setValue(group, this.hotcueSetControl, 1);
                             } else if (engine.getValue(group, this.hotcueStatusControl) === 1) {
-                                engine.setValue(group, this.hotcueGoToAndPlayControl, 1);
+                                script.triggerControl(group, this.hotcueGotoControl);
                             } else { //status = 2
                                 //Hotcue X is active (saved loop is enabled or hotcue is previewing)
                                 console.log("ignoring hotcue status 2");
