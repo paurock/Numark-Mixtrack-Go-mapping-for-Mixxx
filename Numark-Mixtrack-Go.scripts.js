@@ -844,6 +844,8 @@ NumarkMixtrackGo.init = function() {
     this.deck = new components.ComponentContainer();
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0, 1);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
+    NumarkMixtrackGo.crossFader.activePadDeck = null;
+    NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
     // Smart Sync is enabled on startup; the two-SYNC hold still toggles it.
@@ -1574,6 +1576,18 @@ NumarkMixtrackGo.syncButtons = {
 
 NumarkMixtrackGo.crossFader = new components.Pot({
     lastPosition: null,
+    activePadDeck: null,
+    updateActivePadDeck: function(position) {
+        const effective = position * (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
+        const side = effective <= -0.2 ? 0 : effective >= 0.2 ? 2 : null;
+        if (side === null) return;
+        const groups = ["[Channel1]", "[Channel2]"];
+        const next = groups.findIndex(group => engine.getValue(group, "orientation") === side);
+        if (next < 0 || next === this.activePadDeck) return;
+        this.activePadDeck = next;
+        const deck = next === 0 ? NumarkMixtrackGo.leftDeck : NumarkMixtrackGo.rightDeck;
+        if (deck) deck.resetPadMode();
+    },
     input: function(_channel, _control, value) {
         const previous = this.lastPosition === null
             ? Math.round((engine.getValue("[Master]", "crossfader") + 1) * 127 / 2)
@@ -1583,6 +1597,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
         NumarkMixtrackGo.tempoRecovery.setPosition(value);
+        this.updateActivePadDeck(script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
         if (enteredEdge) {
             engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
@@ -1790,6 +1805,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         (this.hotcueConnections || []).forEach(connection => connection.trigger());
         refreshModeLeds();
     };
+    this.resetPadMode = resetPadMode;
     this.modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     let isStemsTrackLoaded = false;
 
