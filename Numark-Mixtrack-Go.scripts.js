@@ -1777,6 +1777,19 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             midi.sendShortMsg(status, note, active ? led.bright : led.dim);
         });
     };
+    const resetPadMode = () => {
+        if (currentPadMode === 3) {
+            (this.pads || []).forEach(pad => {
+                if (pad.samplerHoldTimer) engine.stopTimer(pad.samplerHoldTimer);
+                pad.samplerHoldTimer = 0;
+                pad.samplerPadHeld = false;
+                pad.samplerHoldHandled = false;
+            });
+        }
+        currentPadMode = 0;
+        (this.hotcueConnections || []).forEach(connection => connection.trigger());
+        refreshModeLeds();
+    };
     this.modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     let isStemsTrackLoaded = false;
 
@@ -1909,6 +1922,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 console.log(error);
             }
 
+            resetPadMode();
             NumarkMixtrackGo.led.setLoadBright(deckIndex);
         } else {
             NumarkMixtrackGo.led.setLoadDim(deckIndex);
@@ -2123,40 +2137,48 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     // and refresh the state of the acapel and instru leds
     engine.makeConnection(drumsStemGroup, "mute", function() {
         if (isStemsTrackLoaded) {
-            if (engine.getValue(drumsStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad1Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad1Bright(deckIndex);
+            if (currentPadMode === 4) {
+                if (engine.getValue(drumsStemGroup, "mute") === 1) {
+                    NumarkMixtrackGo.led.setPad1Off(deckIndex);
+                } else {
+                    NumarkMixtrackGo.led.setPad1Bright(deckIndex);
+                }
             }
             setAcapelAndInstruLed();
         }
     });
     engine.makeConnection(bassStemGroup, "mute", function() {
         if (isStemsTrackLoaded) {
-            if (engine.getValue(bassStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad2Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad2Bright(deckIndex);
+            if (currentPadMode === 4) {
+                if (engine.getValue(bassStemGroup, "mute") === 1) {
+                    NumarkMixtrackGo.led.setPad2Off(deckIndex);
+                } else {
+                    NumarkMixtrackGo.led.setPad2Bright(deckIndex);
+                }
             }
             setAcapelAndInstruLed();
         }
     });
     engine.makeConnection(synthsStemGroup, "mute", function() {
         if (isStemsTrackLoaded) {
-            if (engine.getValue(synthsStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad3Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad3Bright(deckIndex);
+            if (currentPadMode === 4) {
+                if (engine.getValue(synthsStemGroup, "mute") === 1) {
+                    NumarkMixtrackGo.led.setPad3Off(deckIndex);
+                } else {
+                    NumarkMixtrackGo.led.setPad3Bright(deckIndex);
+                }
             }
             setAcapelAndInstruLed();
         }
     });
     engine.makeConnection(voiceStemGroup, "mute", function() {
         if (isStemsTrackLoaded) {
-            if (engine.getValue(voiceStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad4Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad4Bright(deckIndex);
+            if (currentPadMode === 4) {
+                if (engine.getValue(voiceStemGroup, "mute") === 1) {
+                    NumarkMixtrackGo.led.setPad4Off(deckIndex);
+                } else {
+                    NumarkMixtrackGo.led.setPad4Bright(deckIndex);
+                }
             }
             setAcapelAndInstruLed();
         }
@@ -2227,19 +2249,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 }
 
                 switch (currentPadMode) {
-                case 0: { // hotcue
-
-                    for (let i = 1; i <= 4; i++) {
-                        const hotCueStatus = engine.getValue(group, `hotcue_${i}_status`);
-                        if (hotCueStatus === 0) {
-                            NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
-                        } else { //status = 1 or 2
-                            NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
-                        }
-                    }
-                }
+                case 0: // hotcue
+                    resetPadMode();
                     break;
                 case 1: // loops
 
@@ -2512,6 +2523,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 } else {
                     engine.setValue(group, "start", 1);
                     engine.setValue(group, "start", 0);
+                    resetPadMode();
                     // the seek needs a moment to be applied before the cue can be set at the new position
                     engine.beginTimer(50, () => {
                         engine.setValue(group, "cue_set", 1);
