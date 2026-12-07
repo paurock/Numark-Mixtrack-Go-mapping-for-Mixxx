@@ -764,6 +764,7 @@ function createMainTrackHighlight(engine, now = Date.now) {
 
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
+const stemsButtonsAsModeKeys = [true, 1, "true", "1"].includes(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
 const allowEjectPlayingHiddenDeck = [true, 1, "true", "1"].includes(ejectHiddenSetting);
@@ -1578,6 +1579,27 @@ NumarkMixtrackGo.syncButtons = {
     }
 };
 
+// Resolve the main deck without changing transport or the opposite pad bank.
+function modeKeyTargetDeck() {
+    const groups = ["[Channel1]", "[Channel2]"];
+    const position = engine.getValue("[Master]", "crossfader") *
+        (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
+    const playing = groups.map(group => engine.getValue(group, "track_loaded") === 1 &&
+        engine.getValue(group, "play") === 1);
+    const preferredSide = position > 0 ? 2 : 0;
+    const preferred = groups.findIndex(group => engine.getValue(group, "orientation") === preferredSide);
+    if (playing[0] !== playing[1]) return playing[0] ? 0 : 1;
+    if (position === 0 && NumarkMixtrackGo.crossFader.activePadDeck !== null)
+        return NumarkMixtrackGo.crossFader.activePadDeck;
+    return preferred < 0 ? 0 : preferred;
+}
+
+function selectModeKey(mode) {
+    const index = modeKeyTargetDeck();
+    const deck = index === 0 ? NumarkMixtrackGo.leftDeck : NumarkMixtrackGo.rightDeck;
+    if (deck) deck.selectPadMode(mode);
+}
+
 NumarkMixtrackGo.crossFader = new components.Pot({
     lastPosition: null,
     activePadDeck: null,
@@ -2131,6 +2153,11 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // stem led coordination
     const setAcapelAndInstruLed = function() {
+        if (stemsButtonsAsModeKeys) {
+            NumarkMixtrackGo.led.setAcapelDim(deckIndex);
+            NumarkMixtrackGo.led.setInstruDim(deckIndex);
+            return;
+        }
         const isDrumStemMuted = engine.getValue(drumsStemGroup, "mute") === 1;
         const isBassStemMuted = engine.getValue(bassStemGroup, "mute") === 1;
         const isSynthsStemMuted = engine.getValue(synthsStemGroup, "mute") === 1;
@@ -2257,61 +2284,73 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             engine.setValue(group, "rate", invertedRate);
         }
     });
+    // Direct mode selection and the existing two-SHIFT cycle share one renderer.
+    this.selectPadMode = mode => {
+        if (mode === 0) {
+            resetPadMode();
+            return;
+        }
+        if (currentPadMode === 3 && mode !== 3) {
+            (this.pads || []).forEach(pad => {
+                if (pad.samplerHoldTimer) engine.stopTimer(pad.samplerHoldTimer);
+                pad.samplerHoldTimer = 0;
+                pad.samplerPadHeld = false;
+                pad.samplerHoldHandled = false;
+            });
+        }
+        currentPadMode = mode;
+        switch (currentPadMode) {
+        case 0: // hotcue
+            resetPadMode();
+            break;
+        case 1: // loops
+
+            NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
+            NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
+            break;
+        case 2: // fx
+
+            NumarkMixtrackGo.led.setAllPadsDim(deckIndex);
+            NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
+            break;
+        case 3: // sampler
+            NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
+
+            for (let i = 1; i <= 4; i++) {
+                if (engine.getValue(`[Sampler${deckIndex * 4 + i}]`, "track_loaded") === 1) {
+                    NumarkMixtrackGo.led.setPadBright(i, deckIndex);
+                    NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
+                } else {
+                    NumarkMixtrackGo.led.setPadOff(i, deckIndex);
+                    NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
+                }
+            }
+            break;
+        case 4: // stems
+
+            NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
+            NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
+
+            if (engine.getValue(group, "stem_count") > 0) {
+                isStemsTrackLoaded = true;
+                for (let i = 1; i <= 4; i++) {
+                    if (engine.getValue(`[Channel${deckNumber}_Stem${i}]`, "mute") === 0) {
+                        NumarkMixtrackGo.led.setPadBright(i, deckIndex);
+                    } else {
+                        NumarkMixtrackGo.led.setPadOff(i, deckIndex);
+                    }
+                }
+            }
+            break;
+        }
+        refreshModeLeds();
+    };
     // Change pad mode only while the opposite deck's Shift is held.
     this.mode = new components.Button({
-        input: function(_channel, _control, value, status) {
+        input: (_channel, _control, value, status) => {
             if ((status & 0xF0) === 0x90 && value === 127 &&
                 NumarkMixtrackGo.modeShiftHeld[1 - deckIndex]) {
-                if (currentPadMode < padModesNumber - 1) {
-                    currentPadMode = currentPadMode + 1;
-                } else {
-                    currentPadMode = 0;
-                }
-
-                switch (currentPadMode) {
-                case 0: // hotcue
-                    resetPadMode();
-                    break;
-                case 1: // loops
-
-                    NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
-                    break;
-                case 2: // fx
-
-                    NumarkMixtrackGo.led.setAllPadsDim(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
-                    break;
-                case 3: // sampler
-                    NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-
-                    for (let i = 1; i <= 4; i++) {
-                        if (engine.getValue(`[Sampler${deckIndex * 4 + i}]`, "track_loaded") === 1) {
-                            NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
-                        } else {
-                            NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
-                        }
-                    }
-                    break;
-                case 4: // stems
-
-                    NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
-
-                    if (engine.getValue(group, "stem_count") > 0) {
-                        isStemsTrackLoaded = true;
-                        for (let i = 1; i <= 4; i++) {
-                            if (engine.getValue(`[Channel${deckNumber}_Stem${i}]`, "mute") === 0) {
-                                NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                            } else {
-                                NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                            }
-                        }
-                    }
-                    break;
-                }
+                this.selectPadMode((currentPadMode + 1) % padModesNumber);
             }
             // Reassert the actual mode even if this press was only used as Shift.
             refreshModeLeds();
@@ -2490,6 +2529,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     this.acapelButton = new components.Button({
         input: function(_channel, _control, value) {
             if (value === 127) {
+                if (stemsButtonsAsModeKeys) {
+                    selectModeKey(deckIndex * 2 + 0);
+                    return;
+                }
                 if (isStemsTrackLoaded) {
                     if (engine.getValue(drumsStemGroup, "mute") === 1 &&
                     engine.getValue(bassStemGroup, "mute") === 1 &&
@@ -2513,6 +2556,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     this.instruButton = new components.Button({
         input: function(_channel, _control, value) {
             if (value === 127) {
+                if (stemsButtonsAsModeKeys) {
+                    selectModeKey(deckIndex * 2 + 1);
+                    return;
+                }
                 if (isStemsTrackLoaded) {
                     if (engine.getValue(drumsStemGroup, "mute") === 0 &&
                     engine.getValue(bassStemGroup, "mute") === 0 &&
