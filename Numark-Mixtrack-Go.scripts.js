@@ -848,7 +848,7 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     // Initialize sampler volume by normalized knob position.
     for (let i = 1; i <= 8; i++) {
-        engine.setParameter(`[Sampler${i}]`, "volume", i === 1 || i === 5 ? 0.5 : 0.25);
+        engine.setParameter(`[Sampler${i}]`, "volume", i === 1 || i === 5 ? 0.6 : 0.4);
     }
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
