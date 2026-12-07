@@ -2654,11 +2654,18 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                         }
                     }
                     break;
-                case 3: // sampler: short Pad retriggers + Beat Sync; long Pad stops
+                case 3: // sampler: short Pad retriggers + Beat Sync; long Pad or Shift + Pad stops
                     {
                         const normalPad = control === (0x14 + this.padNumber - 1);
                         if (!normalPad) {
-                            break; // Shift + Pad has no sampler action
+                            if (value === 127) {
+                                if (this.samplerHoldTimer) engine.stopTimer(this.samplerHoldTimer);
+                                this.samplerHoldTimer = 0;
+                                this.samplerPadHeld = false;
+                                this.samplerHoldHandled = false;
+                                script.triggerControl(this.samplerGroup, "stop");
+                            }
+                            break;
                         }
 
                         if (value === 127) {
