@@ -1583,7 +1583,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
     activePadDeck: null,
     updateActivePadDeck: function(position) {
         const effective = position * (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
-        const side = effective <= -0.2 ? 0 : effective >= 0.2 ? 2 : null;
+        const side = effective <= -1 ? 0 : effective >= 1 ? 2 : null;
         if (side === null) return;
         const groups = ["[Channel1]", "[Channel2]"];
         const next = groups.findIndex(group => engine.getValue(group, "orientation") === side);
