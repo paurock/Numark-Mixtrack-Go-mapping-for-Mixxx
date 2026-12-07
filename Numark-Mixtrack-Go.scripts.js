@@ -764,7 +764,6 @@ function createMainTrackHighlight(engine, now = Date.now) {
 
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
-const performancePadsEnabled = [true, 1, "true", "1"].includes(engine.getSetting("performancePadsEnabled"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
 const allowEjectPlayingHiddenDeck = [true, 1, "true", "1"].includes(ejectHiddenSetting);
@@ -845,10 +844,6 @@ NumarkMixtrackGo.init = function() {
     this.deck = new components.ComponentContainer();
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0, 1);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
-    if (performancePadsEnabled) {
-        NumarkMixtrackGo.performancePads = createPerformancePads(engine, NumarkMixtrackGo.led);
-        NumarkMixtrackGo.performancePads.start();
-    }
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
     // Smart Sync is enabled on startup; the two-SYNC hold still toggles it.
@@ -868,7 +863,6 @@ NumarkMixtrackGo.init = function() {
     engine.beginTimer(initialLEDSettingDelay * 1000, () => {
         NumarkMixtrackGo.leftDeck.setDeckStartLeds();
         NumarkMixtrackGo.rightDeck.setDeckStartLeds();
-        if (NumarkMixtrackGo.performancePads) NumarkMixtrackGo.performancePads.refresh();
         refreshFadeFxLed();
     }, true);
 
@@ -1057,10 +1051,6 @@ NumarkMixtrackGo.autoNext = {
 };
 
 NumarkMixtrackGo.shutdown = function() {
-    if (NumarkMixtrackGo.performancePads) {
-        NumarkMixtrackGo.performancePads.stop();
-        NumarkMixtrackGo.performancePads = null;
-    }
     NumarkMixtrackGo.mainTrackHighlight.stop();
     if (isFadeFxOn) resetFadeFxFilters();
     NumarkMixtrackGo.tempoRecovery.stop();
@@ -1193,172 +1183,6 @@ NumarkMixtrackGo.browseEncoder = {
 // Long-held MODE emits a separate Shift note on each deck.
 // Only the opposite deck's held Shift permits a pad mode change.
 NumarkMixtrackGo.modeShiftHeld = [false, false];
-
-// Performance mode mirrors pad banks without changing playback.
-function performanceActiveDeck(previous, position, orientations, playing) {
-    const side = position <= -0.2 ? 0 : position >= 0.2 ? 2 : null;
-    if (side !== null) {
-        const index = orientations.indexOf(side);
-        if (index >= 0) return index;
-    }
-    if (previous !== null) return previous;
-    if (playing[0] !== playing[1]) return playing[0] ? 0 : 1;
-    return Math.max(0, orientations.indexOf(position > 0 ? 2 : 0));
-}
-
-function createPerformancePads(engine, led) {
-    const groups = ["[Channel1]", "[Channel2]"];
-    const get = (group, control) => engine.getValue(group, control);
-    const set = (group, control, value) => engine.setValue(group, control, value);
-    const held = [[], []];
-    const cache = [[], []];
-    let active = null;
-    let auxiliary = 1;
-    let timer = 0;
-    const mode = index => index === active ? 0 : auxiliary;
-    const sampler = pad => `[Sampler${pad}]`;
-    const fx = pad => `[EffectRack1_EffectUnit${pad}]`;
-    const route = group => `group_${group}_enable`;
-    const refreshTarget = () => {
-        const position = get("[Master]", "crossfader") *
-            (get("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
-        const next = performanceActiveDeck(active, position,
-            groups.map(group => get(group, "orientation")),
-            groups.map(group => get(group, "play") === 1));
-        if (next !== active) {
-            active = next;
-            cache.forEach(bank => bank.length = 0);
-        }
-    };
-    const render = (force = false) => {
-        refreshTarget();
-        const group = groups[active];
-        const blink = get("[App]", "indicator_500ms") === 1;
-        for (let index = 0; index < 2; index++) {
-            const current = mode(index);
-            const modeKey = "mode" + current;
-            if (force || cache[index][0] !== modeKey) {
-                ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"].forEach((name, i) => {
-                    const [status, note] = led[name][index];
-                    midi.sendShortMsg(status, note, modeLedStates(current)[i] ? led.bright : led.dim);
-                });
-                cache[index][0] = modeKey;
-            }
-            for (let pad = 1; pad <= 4; pad++) {
-                let state = "Off";
-                let shifted = "Off";
-                if (current === 0) {
-                    state = shifted = get(group, `hotcue_${pad}_status`) ? "Bright" : "Off";
-                } else if (current === 1) {
-                    state = get(group, `beatloop_${beatloopPadSizes[pad - 1]}_enabled`) && blink ? "Bright" : "Off";
-                } else if (current === 2) {
-                    state = (pad === 4 ? get(group, beatloopRollControl) : get(fx(pad), route(group))) ? "Bright" : "Dim";
-                } else if (get(sampler(pad), "track_loaded")) {
-                    shifted = "Bright";
-                    state = get(sampler(pad), "play_indicator") && !blink ? "Dim" : "Bright";
-                }
-                const key = state + shifted;
-                if (force || cache[index][pad] !== key) {
-                    led["setPad" + state](pad, index);
-                    led["setPadShift" + shifted](pad, index);
-                    cache[index][pad] = key;
-                }
-            }
-        }
-    };
-    const finish = (index, pad, cancel = false) => {
-        const action = held[index][pad];
-        if (!action) return;
-        held[index][pad] = null;
-        if (action.timer) engine.stopTimer(action.timer);
-        if (action.mode === 2) {
-            if (pad === 4) set(action.group, beatloopRollControl, 0);
-            else if (action.started) set(fx(pad), route(action.group), 0);
-        } else if (action.mode === 3 && !cancel && !action.long &&
-            get(sampler(pad), "track_loaded")) {
-            set(sampler(pad), "start_play", 1);
-            script.triggerControl(sampler(pad), "beatsync");
-        }
-    };
-    return {
-        start() {
-            render(true);
-            if (!timer) timer = engine.beginTimer(100, () => render());
-        },
-        stop() {
-            if (timer) engine.stopTimer(timer);
-            timer = 0;
-            for (let i = 0; i < 2; i++) for (let p = 1; p <= 4; p++) finish(i, p, true);
-        },
-        refresh: () => render(true),
-        update: () => render(),
-        cycle(index) {
-            refreshTarget();
-            if (index !== active) auxiliary = auxiliary === 3 ? 1 : auxiliary + 1;
-            render(true);
-        },
-        input(index, pad, control, value) {
-            refreshTarget();
-            if (value !== 127) {
-                finish(index, pad);
-                render();
-                return;
-            }
-            if (held[index][pad]) return;
-            const current = mode(index);
-            const group = groups[active];
-            const normal = control === 0x14 + pad - 1;
-            if (current === 0) {
-                if (!normal) script.triggerControl(group, `hotcue_${pad}_clear`);
-                else if (get(group, `hotcue_${pad}_status`) === 0) script.triggerControl(group, `hotcue_${pad}_set`);
-                else if (get(group, `hotcue_${pad}_status`) === 1) {
-                    script.triggerControl(group, `hotcue_${pad}_${hotcueStartsPlayback ? "gotoandplay" : "goto"}`);
-                }
-            } else if (current === 1) {
-                script.triggerControl(group, `beatloop_${beatloopPadSizes[pad - 1]}_toggle`);
-            } else if (current === 2) {
-                const action = {mode: current, group, timer: 0, started: false};
-                held[index][pad] = action;
-                if (pad === 4) {
-                    set(group, beatloopRollControl, 1);
-                } else {
-                    const unit = fx(pad);
-                    const effect = `[EffectRack1_EffectUnit${pad}_Effect1]`;
-                    const enable = () => {
-                        action.timer = 0;
-                        if (held[index][pad] !== action) return;
-                        set(effect, "enabled", 1);
-                        set(unit, route(group), 1);
-                        action.started = true;
-                        render();
-                    };
-                    if (!get(effect, "loaded")) {
-                        const effectIndex = [echoEffectIndex, flangerEffectIndex, reverbEffectIndex][pad - 1];
-                        for (let i = 0; i <= effectIndex; i++) set(effect, "next_effect", 1);
-                        action.timer = engine.beginTimer(200, () => {
-                            if (held[index][pad] !== action) return;
-                            set(effect, "meta", [0.5, 1, 0.7][pad - 1]);
-                            set(unit, "mix", [0.5, 0.75, 0.5][pad - 1]);
-                            enable();
-                        }, true);
-                    } else enable();
-                }
-            } else if (normal) {
-                const action = {mode: current, group, timer: 0, long: false};
-                held[index][pad] = action;
-                action.timer = engine.beginTimer(1000, () => {
-                    action.timer = 0;
-                    if (held[index][pad] !== action) return;
-                    action.long = true;
-                    if (get(sampler(pad), "play")) script.triggerControl(sampler(pad), "stop");
-                    render();
-                }, true);
-            }
-            render();
-        }
-    };
-}
-NumarkMixtrackGo.performancePads = null;
 
 function modeLedStates(mode) {
     // FX uses the same two illuminated indicators as in the original mapping.
@@ -1759,7 +1583,6 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
         NumarkMixtrackGo.tempoRecovery.setPosition(value);
-        if (NumarkMixtrackGo.performancePads) NumarkMixtrackGo.performancePads.update();
 
         if (enteredEdge) {
             engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
@@ -1947,10 +1770,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     let currentPadMode = 0;
 
     const refreshModeLeds = () => {
-        if (performancePadsEnabled) {
-            if (NumarkMixtrackGo.performancePads) NumarkMixtrackGo.performancePads.refresh();
-            return;
-        }
         const led = NumarkMixtrackGo.led;
         const controls = ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"];
         modeLedStates(currentPadMode).forEach((active, index) => {
@@ -1959,7 +1778,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         });
     };
     const resetPadMode = () => {
-        if (performancePadsEnabled) return;
         if (currentPadMode === 3) {
             (this.pads || []).forEach(pad => {
                 if (pad.samplerHoldTimer) engine.stopTimer(pad.samplerHoldTimer);
@@ -2116,7 +1934,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     for (let i = 1; i <= 4; i++) {
         const hotcueStatusControl = `hotcue_${i}_status`;
         this.hotcueConnections[i] = engine.makeConnection(group, hotcueStatusControl, function() {
-            if (!performancePadsEnabled && currentPadMode === 0) {
+            if (currentPadMode === 0) {
                 const hotCueStatus = engine.getValue(group, hotcueStatusControl);
                 if (hotCueStatus === 0) {
                     NumarkMixtrackGo.led.setPadOff(i, deckIndex);
@@ -2151,7 +1969,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         const effectRackEffectUnitGroup = `[EffectRack1_EffectUnit${i}]`;
         const effectEnableControl = `group_${group}_enable`;
         engine.makeConnection(effectRackEffectUnitGroup, effectEnableControl, function() {
-            if (performancePadsEnabled) return;
             if (engine.getValue(effectRackEffectUnitGroup, effectEnableControl) === 1) {
                 NumarkMixtrackGo.led.setPadBright(i, deckIndex);
             } else {
@@ -2161,7 +1978,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     }
     // pad 4 fx mode led control
     engine.makeConnection(group, beatloopRollControl, function() {
-        if (performancePadsEnabled) return;
         if (engine.getValue(group, beatloopRollControl) === 1) {
             NumarkMixtrackGo.led.setPadBright(4, deckIndex);
         } else {
@@ -2426,10 +2242,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         input: function(_channel, _control, value, status) {
             if ((status & 0xF0) === 0x90 && value === 127 &&
                 NumarkMixtrackGo.modeShiftHeld[1 - deckIndex]) {
-                if (performancePadsEnabled) {
-                    if (NumarkMixtrackGo.performancePads) NumarkMixtrackGo.performancePads.cycle(deckIndex);
-                    return;
-                }
                 if (currentPadMode < padModesNumber - 1) {
                     currentPadMode = currentPadMode + 1;
                 } else {
@@ -2747,10 +2559,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             stemGroup: `[Channel${deckNumber}_Stem${(i+1)}]`,
 
             input: function(_channel, control, value) {
-                if (performancePadsEnabled) {
-                    if (NumarkMixtrackGo.performancePads) NumarkMixtrackGo.performancePads.input(deckIndex, this.padNumber, control, value);
-                    return;
-                }
                 switch (currentPadMode) {
                 case 0: // hotcue
                     if (value === 127) {
