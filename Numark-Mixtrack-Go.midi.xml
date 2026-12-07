@@ -33,7 +33,6 @@
         <description>
           Active deck pads are Hot Cue 1-4; opposite pads cycle Loops, FX and Sampler using both SHIFT buttons.
           Both banks follow the active deck. Crossfader switches at 40% and 60%; the middle retains the previous deck.
-          Switching to a loaded deck restarts its track from the beginning, even if already playing.
           Sampler uses shared slots 1-4. Auxiliary mode is retained when loading tracks.
         </description>
       </option>
