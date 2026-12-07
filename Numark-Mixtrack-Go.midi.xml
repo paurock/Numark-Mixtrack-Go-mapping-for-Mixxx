@@ -28,6 +28,15 @@
         </description>
       </option>
     </group>
+    <group label="Performance Pads">
+      <option variable="performancePadsEnabled" label="Enable Performance Pad Mode" type="boolean" default="false">
+        <description>
+          Active deck pads are Hot Cue 1-4; opposite pads cycle Loops, FX and Sampler using both SHIFT buttons.
+          Both banks follow the active deck. Crossfader switches at 30% and 70%; the middle retains the previous deck.
+          Sampler uses shared slots 1-4. Auxiliary mode is retained when loading tracks.
+        </description>
+      </option>
+    </group>
     <group label="Hot Cue">
       <option variable="hotcueStartsPlayback" label="Start playback on Hot Cue press" type="boolean" default="false">
         <description>
