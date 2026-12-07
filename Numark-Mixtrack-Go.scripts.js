@@ -1194,7 +1194,7 @@ NumarkMixtrackGo.browseEncoder = {
 // Only the opposite deck's held Shift permits a pad mode change.
 NumarkMixtrackGo.modeShiftHeld = [false, false];
 
-// Performance mode mirrors pad banks and restarts the newly active track.
+// Performance mode mirrors pad banks without changing playback.
 function performanceActiveDeck(previous, position, orientations, playing) {
     const side = position <= -0.2 ? 0 : position >= 0.2 ? 2 : null;
     if (side !== null) {
@@ -1219,27 +1219,6 @@ function createPerformancePads(engine, led) {
     const sampler = pad => `[Sampler${pad}]`;
     const fx = pad => `[EffectRack1_EffectUnit${pad}]`;
     const route = group => `group_${group}_enable`;
-    const restartTrack = index => {
-        const group = groups[index];
-        if (get(group, "track_loaded") !== 1) return;
-        const deck = index === 0 ? NumarkMixtrackGo.leftDeck : NumarkMixtrackGo.rightDeck;
-        const button = deck.playFadeButton;
-        cancelPendingDeckLoad(engine, button);
-        const autoNext = NumarkMixtrackGo.autoNext.decks[index + 1];
-        if (autoNext) {
-            autoNext.cancelPending();
-            autoNext.inhibitManualStop = false;
-            autoNext.nearEndWhilePlaying = false;
-            autoNext.wasPlaying = false;
-        }
-        deck.vinylTransport.cancel();
-        if (button.fadeTimer) engine.stopTimer(button.fadeTimer);
-        button.fadeTimer = 0;
-        if (button.normalVolume !== null) set(group, "volume", button.normalVolume);
-        button.normalVolume = null;
-        button.fadeDirection = null;
-        script.triggerControl(group, "start_play");
-    };
     const refreshTarget = () => {
         const position = get("[Master]", "crossfader") *
             (get("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
@@ -1247,10 +1226,8 @@ function createPerformancePads(engine, led) {
             groups.map(group => get(group, "orientation")),
             groups.map(group => get(group, "play") === 1));
         if (next !== active) {
-            const previous = active;
             active = next;
             cache.forEach(bank => bank.length = 0);
-            if (previous !== null) restartTrack(next);
         }
     };
     const render = (force = false) => {
