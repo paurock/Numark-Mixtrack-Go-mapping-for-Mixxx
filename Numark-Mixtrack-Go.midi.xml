@@ -28,6 +28,15 @@
         </description>
       </option>
     </group>
+    <group label="Pad Mode Keys">
+      <option variable="stemsButtonsAsModeKeys" label="Use STEMS Buttons as Mode Keys" type="boolean" default="false">
+        <description>
+          Select the active deck's pad mode directly: left ACAPEL = Hot Cue,
+          left INSTRU = Loops, right ACAPEL = FX, right INSTRU = Sampler.
+          When disabled, ACAPEL and INSTRU retain their original STEMS functions.
+        </description>
+      </option>
+    </group>
     <group label="Hot Cue">
       <option variable="hotcueStartsPlayback" label="Start playback on Hot Cue press" type="boolean" default="false">
         <description>
