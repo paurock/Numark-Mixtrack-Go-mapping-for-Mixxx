@@ -846,6 +846,10 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
     NumarkMixtrackGo.crossFader.activePadDeck = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
+    // Initialize sampler volume by normalized knob position.
+    for (let i = 1; i <= 8; i++) {
+        engine.setParameter(`[Sampler${i}]`, "volume", i === 1 || i === 5 ? 0.5 : 0.25);
+    }
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
     // Smart Sync is enabled on startup; the two-SYNC hold still toggles it.
@@ -2531,6 +2535,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     this.cueGoToAndPlayDoubleTapButton = new components.Button({
         input: function(_channel, _control, value) {
             if (value === 127) {
+                resetPadMode();
                 if (engine.getValue(group, "playposition") <= 0.001) {
                     engine.setValue("[Playlist]", "SelectTrackKnob", -1);
                     vinylTransport.cancel();
@@ -2539,7 +2544,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 } else {
                     engine.setValue(group, "start", 1);
                     engine.setValue(group, "start", 0);
-                    resetPadMode();
                     // the seek needs a moment to be applied before the cue can be set at the new position
                     engine.beginTimer(50, () => {
                         engine.setValue(group, "cue_set", 1);
