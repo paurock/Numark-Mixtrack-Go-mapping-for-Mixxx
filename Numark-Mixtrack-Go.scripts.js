@@ -1610,9 +1610,11 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         const groups = ["[Channel1]", "[Channel2]"];
         const next = groups.findIndex(group => engine.getValue(group, "orientation") === side);
         if (next < 0 || next === this.activePadDeck) return;
+        const previous = this.activePadDeck;
         this.activePadDeck = next;
-        const deck = next === 0 ? NumarkMixtrackGo.leftDeck : NumarkMixtrackGo.rightDeck;
-        if (deck) deck.resetPadMode();
+        const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
+        if (previous !== null) decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
+        if (decks[next]) decks[next].resetPadMode();
     },
     input: function(_channel, _control, value) {
         const previous = this.lastPosition === null
@@ -1831,6 +1833,17 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         (this.hotcueConnections || []).forEach(connection => connection.trigger());
         refreshModeLeds();
     };
+    this.clearDeckPadEffects = () => {
+        (this.pads || []).forEach(pad => {
+            if (pad.fxLoadTimer) engine.stopTimer(pad.fxLoadTimer);
+            pad.fxLoadTimer = 0;
+        });
+        for (let i = 1; i <= 4; i++) {
+            engine.setValue(`[EffectRack1_EffectUnit${i}]`, `group_${group}_enable`, 0);
+        }
+        engine.setValue(group, beatloopRollControl, 0);
+        if (engine.getValue(group, "loop_enabled")) engine.setValue(group, "loop_enabled", 0);
+    };
     this.resetPadMode = resetPadMode;
     this.modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     let isStemsTrackLoaded = false;
@@ -2011,6 +2024,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         const effectRackEffectUnitGroup = `[EffectRack1_EffectUnit${i}]`;
         const effectEnableControl = `group_${group}_enable`;
         engine.makeConnection(effectRackEffectUnitGroup, effectEnableControl, function() {
+            if (currentPadMode !== 2) return;
             if (engine.getValue(effectRackEffectUnitGroup, effectEnableControl) === 1) {
                 NumarkMixtrackGo.led.setPadBright(i, deckIndex);
             } else {
@@ -2020,6 +2034,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     }
     // pad 4 fx mode led control
     engine.makeConnection(group, beatloopRollControl, function() {
+        if (currentPadMode !== 2) return;
         if (engine.getValue(group, beatloopRollControl) === 1) {
             NumarkMixtrackGo.led.setPadBright(4, deckIndex);
         } else {
@@ -2623,6 +2638,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             samplerPadHeld: false,
             samplerHoldHandled: false,
             samplerHoldTimer: 0,
+            fxLoadTimer: 0,
             stemGroup: `[Channel${deckNumber}_Stem${(i+1)}]`,
 
             input: function(_channel, control, value) {
@@ -2663,7 +2679,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                                     for (let i = 0; i <= echoEffectIndex; i++) {
                                         engine.setValue(this.effectUnitEffect1Group, "next_effect", 1);
                                     }
-                                    engine.beginTimer(200, () => {
+                                    this.fxLoadTimer = engine.beginTimer(200, () => {
+                                        this.fxLoadTimer = 0;
                                         engine.setValue(this.effectUnitEffect1Group, "meta", 0.5);
                                         engine.setValue(this.effectUnitGroup, "mix", 0.5);
                                         engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
@@ -2673,7 +2690,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                                     for (let i = 0; i <= flangerEffectIndex; i++) {
                                         engine.setValue(this.effectUnitEffect1Group, "next_effect", 1);
                                     }
-                                    engine.beginTimer(200, () => {
+                                    this.fxLoadTimer = engine.beginTimer(200, () => {
+                                        this.fxLoadTimer = 0;
                                         engine.setValue(this.effectUnitEffect1Group, "meta", 1.0);
                                         engine.setValue(this.effectUnitGroup, "mix", 0.75);
                                         engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
@@ -2683,7 +2701,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                                     for (let i = 0; i <= reverbEffectIndex; i++) {
                                         engine.setValue(this.effectUnitEffect1Group, "next_effect", 1);
                                     }
-                                    engine.beginTimer(200, () => {
+                                    this.fxLoadTimer = engine.beginTimer(200, () => {
+                                        this.fxLoadTimer = 0;
                                         engine.setValue(this.effectUnitEffect1Group, "meta", 0.7);
                                         engine.setValue(this.effectUnitGroup, "mix", 0.5);
                                         engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
@@ -2698,6 +2717,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                             engine.setValue(group, beatloopRollControl, 1);
                         }
                     } else { // pad released
+                        if (this.fxLoadTimer) engine.stopTimer(this.fxLoadTimer);
+                        this.fxLoadTimer = 0;
                         if (this.padNumber < 4) {
                             engine.setValue(this.effectUnitGroup, this.effectEnableControl, 0);
                         } else {
