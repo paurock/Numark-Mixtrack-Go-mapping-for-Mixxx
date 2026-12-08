@@ -32,7 +32,7 @@
       <option variable="hardActiveDeckLock" label="Hard Active Deck Lock" type="boolean" default="false">
         <description>
           Protect playing decks from PLAY/Pause and CUE, and disable jog movement and scratching
-          unless the crossfader fully closes that deck. Double press PLAY within 300 ms on
+          on the favored deck. The opposite deck remains accessible; at center the last endpoint determines the favored deck. Double press PLAY within 300 ms on
           the monitor deck to stop and rewind. Hot Cues remain available.
         </description>
       </option>
