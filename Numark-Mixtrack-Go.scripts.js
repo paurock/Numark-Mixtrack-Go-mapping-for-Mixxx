@@ -1583,12 +1583,15 @@ NumarkMixtrackGo.syncButtons = {
 };
 
 // Resolve the main deck without changing transport or the opposite pad bank.
-// A deck is safely in monitor only at the opposite crossfader endpoint.
+// Keep the monitor deck accessible throughout the favored half of the crossfader.
 function isHardLockMonitor(group) {
     const position = engine.getValue("[Master]", "crossfader") *
         (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
     const side = engine.getValue(group, "orientation");
-    return (side === 0 && position >= 1) || (side === 2 && position <= -1);
+    const previous = NumarkMixtrackGo.crossFader.activePadDeck;
+    const favoredSide = position > 0 ? 2 : position < 0 ? 0 :
+        previous !== null ? engine.getValue(`[Channel${previous + 1}]`, "orientation") : 0;
+    return (side === 0 || side === 2) && (favoredSide === 0 || favoredSide === 2) && side !== favoredSide;
 }
 
 function modeKeyTargetDeck() {
