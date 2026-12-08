@@ -847,6 +847,7 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0, 1);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
     NumarkMixtrackGo.crossFader.activePadDeck = null;
+    NumarkMixtrackGo.crossFader.hardLockSide = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     // Initialize sampler volume by normalized knob position.
     for (let i = 1; i <= 8; i++) {
@@ -1583,15 +1584,19 @@ NumarkMixtrackGo.syncButtons = {
 };
 
 // Resolve the main deck without changing transport or the opposite pad bank.
-// Keep the monitor deck accessible throughout the favored half of the crossfader.
+// Hard lock uses its own hysteresis, independent of the Hot Cue reset at endpoints.
+function hardLockFavoredSide(previous, position) {
+    if (position <= -0.7) return 0;
+    if (position >= 0.7) return 2;
+    return previous === null ? (position > 0 ? 2 : 0) : previous;
+}
 function isHardLockMonitor(group) {
     const position = engine.getValue("[Master]", "crossfader") *
         (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
     const side = engine.getValue(group, "orientation");
-    const previous = NumarkMixtrackGo.crossFader.activePadDeck;
-    const favoredSide = position > 0 ? 2 : position < 0 ? 0 :
-        previous !== null ? engine.getValue(`[Channel${previous + 1}]`, "orientation") : 0;
-    return (side === 0 || side === 2) && (favoredSide === 0 || favoredSide === 2) && side !== favoredSide;
+    const fader = NumarkMixtrackGo.crossFader;
+    fader.hardLockSide = hardLockFavoredSide(fader.hardLockSide, position);
+    return (side === 0 || side === 2) && side !== fader.hardLockSide;
 }
 
 function modeKeyTargetDeck() {
@@ -1617,6 +1622,7 @@ function selectModeKey(mode) {
 NumarkMixtrackGo.crossFader = new components.Pot({
     lastPosition: null,
     activePadDeck: null,
+    hardLockSide: null,
     updateActivePadDeck: function(position) {
         const effective = position * (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
         const side = effective <= -1 ? 0 : effective >= 1 ? 2 : null;
