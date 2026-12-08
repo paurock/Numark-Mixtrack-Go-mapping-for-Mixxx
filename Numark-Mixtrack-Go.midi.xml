@@ -28,6 +28,15 @@
         </description>
       </option>
     </group>
+    <group label="Deck Protection">
+      <option variable="hardActiveDeckLock" label="Hard Active Deck Lock" type="boolean" default="false">
+        <description>
+          Protect playing decks from PLAY/Pause and CUE, and disable jog movement and scratching
+          unless the crossfader fully closes that deck. Double press PLAY within 300 ms on
+          the monitor deck to stop and rewind. Hot Cues remain available.
+        </description>
+      </option>
+    </group>
     <group label="Pad Mode Keys">
       <option variable="stemsButtonsAsModeKeys" label="Use STEMS Buttons as Mode Keys" type="boolean" default="false">
         <description>
@@ -648,42 +657,42 @@
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.leftDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x90</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.leftDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x80</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.rightDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x91</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.rightDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x81</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
