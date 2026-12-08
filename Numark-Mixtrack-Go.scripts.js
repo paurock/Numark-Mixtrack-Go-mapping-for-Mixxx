@@ -764,6 +764,7 @@ function createMainTrackHighlight(engine, now = Date.now) {
 
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
+const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
 const stemsButtonsAsModeKeys = [true, 1, "true", "1"].includes(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
@@ -1064,6 +1065,8 @@ NumarkMixtrackGo.shutdown = function() {
     [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => {
         if (!deck) return;
         deck.modeLedRefresh.stop();
+        if (deck.playFadeButton.tapTimer) engine.stopTimer(deck.playFadeButton.tapTimer);
+        deck.playFadeButton.tapTimer = 0;
         deck.loadButton.stop();
         cancelPendingDeckLoad(engine, deck.playFadeButton);
         deck.vinylTransport.cancel();
@@ -1580,6 +1583,14 @@ NumarkMixtrackGo.syncButtons = {
 };
 
 // Resolve the main deck without changing transport or the opposite pad bank.
+// A deck is safely in monitor only at the opposite crossfader endpoint.
+function isHardLockMonitor(group) {
+    const position = engine.getValue("[Master]", "crossfader") *
+        (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
+    const side = engine.getValue(group, "orientation");
+    return (side === 0 && position >= 1) || (side === 2 && position <= -1);
+}
+
 function modeKeyTargetDeck() {
     const groups = ["[Channel1]", "[Channel2]"];
     const position = engine.getValue("[Master]", "crossfader") *
@@ -1626,6 +1637,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
 
         NumarkMixtrackGo.tempoRecovery.setPosition(value);
         this.updateActivePadDeck(script.absoluteLin(value, -1.0, 1.0, 0, 127));
+        if (hardActiveDeckLock) [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => { if (deck) deck.enforceHardLock(); });
 
         if (enteredEdge) {
             engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
@@ -1683,6 +1695,7 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
     cancelPendingDeckLoad(engine, fadeButton);
     const other = group === "[Channel1]" ? "[Channel2]" : "[Channel1]";
     const isHidden = () => {
+        if (hardActiveDeckLock) return isHardLockMonitor(group);
         const position = engine.getValue("[Master]", "crossfader");
         const reverse = engine.getValue("[Mixer Profile]", "xFaderReverse") === 1;
         const effective = reverse ? -position : position;
@@ -1850,6 +1863,45 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     const vinylTransport = createVinylTransport(engine, group, vinylTransportMs);
     this.vinylTransport = vinylTransport;
+    const protectedPlaying = () => hardActiveDeckLock && !isHardLockMonitor(group) &&
+        engine.getValue(group, "play") === 1;
+    const cancelPlayTap = button => {
+        if (button.tapTimer) engine.stopTimer(button.tapTimer);
+        button.tapTimer = 0;
+    };
+    const cancelFade = button => {
+        if (button.fadeTimer) engine.stopTimer(button.fadeTimer);
+        button.fadeTimer = 0;
+        if (button.normalVolume !== null) engine.setValue(group, "volume", button.normalVolume);
+        button.normalVolume = null;
+        button.fadeDirection = null;
+    };
+    const stopAndRewind = button => {
+        if (!isHardLockMonitor(group) || engine.getValue(group, "track_loaded") !== 1) return;
+        cancelPendingDeckLoad(engine, button);
+        const autoNext = NumarkMixtrackGo.autoNext.decks[deckNumber];
+        if (autoNext) {
+            autoNext.cancelPending();
+            autoNext.inhibitManualStop = true;
+            autoNext.wasPlaying = false;
+            autoNext.nearEndWhilePlaying = false;
+        }
+        vinylTransport.cancel();
+        cancelFade(button);
+        if (engine.isScratching(deckNumber)) engine.scratchDisable(deckNumber, false);
+        engine.setValue(group, "play", 0);
+        engine.setValue(group, "playposition", 0);
+    };
+    this.enforceHardLock = () => {
+        if (!hardActiveDeckLock || isHardLockMonitor(group)) return;
+        const button = this.playFadeButton;
+        cancelPlayTap(button);
+        if (engine.isScratching(deckNumber)) engine.scratchDisable(deckNumber, false);
+        if (protectedPlaying()) {
+            if (button.fadeDirection === "out") cancelFade(button);
+            if (vinylTransport.direction === "out") vinylTransport.cancel();
+        }
+    };
 
     // Configurable fade on the main deck Play/Pause buttons.
     // The volume fader is temporarily automated; after Pause its prior value
@@ -1864,12 +1916,30 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         fadeTo: 0,
         fadeDirection: null,
         normalVolume: null,
+        tapTimer: 0,
 
         input: function(_channel, _control, value) {
             if (value !== 127) {
                 return;
             }
 
+            if (protectedPlaying()) return;
+            if (hardActiveDeckLock && isHardLockMonitor(group)) {
+                if (this.tapTimer) {
+                    cancelPlayTap(this);
+                    stopAndRewind(this);
+                } else {
+                    this.tapTimer = engine.beginTimer(300, () => {
+                        this.tapTimer = 0;
+                        if (isHardLockMonitor(group)) this.togglePlayback();
+                    }, true);
+                }
+                return;
+            }
+            this.togglePlayback();
+        },
+        togglePlayback: function() {
+            if (protectedPlaying()) return;
             cancelPendingDeckLoad(engine, this);
             if (vinylTransportEnabled) {
                 const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
@@ -1963,6 +2033,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     const deckPlayFadeButtonForLoad = this.playFadeButton;
     // load status led control
     const loadConnection = engine.makeConnection(group, "track_loaded", function() {
+        cancelPlayTap(deckPlayFadeButtonForLoad);
         cancelPendingDeckLoad(engine, deckPlayFadeButtonForLoad);
         if (engine.getValue(group, "track_loaded") === 0) {
             vinylTransport.cancel();
@@ -2382,6 +2453,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         vinylMode: isVinylModeInitiallyActivated,
         //Overriding inputWheel to tune values according to user settings
         inputWheel: function(_channel, _control, value, _status, _group) {
+            if (hardActiveDeckLock && !isHardLockMonitor(group)) return;
             if (!this.deck) {
                 return;
             }
@@ -2422,6 +2494,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             }
 
             if (this.isPress(channel, control, value, status)) {
+                if (hardActiveDeckLock && !isHardLockMonitor(group)) return;
                 vinylTransport.cancel();
                 if (engine.getValue(group, "play") === 0 || this.vinylMode) {
                     engine.scratchEnable(this.deck,
@@ -2439,6 +2512,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     // Shift + platter: fast scrub through the track
     this.jogShiftScrub = new components.Button({
         input: function(_channel, _control, value) {
+            if (hardActiveDeckLock && !isHardLockMonitor(group)) return;
             const duration = engine.getValue(group, "duration");
             if (duration <= 0) {
                 return;
@@ -2596,6 +2670,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     // If the play head is already at the start of the track, loads the previous track from the list.
     this.cueGoToAndPlayDoubleTapButton = new components.Button({
         input: function(_channel, _control, value) {
+            if (protectedPlaying()) return;
             if (value === 127) {
                 resetPadMode();
                 if (engine.getValue(group, "playposition") <= 0.001) {
@@ -2617,12 +2692,19 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     });
     this.playCueGoToAndPlayButton = new components.Button({
         input: function(_channel, _control, value) {
+            if (protectedPlaying()) return;
             if (value === 127) {
                 script.triggerControl(group, "cue_gotoandplay");
             }
         }
     });
 
+    this.guardedCue = new components.Button({
+        input: function(_channel, _control, value) {
+            if (value > 0 && protectedPlaying()) return;
+            engine.setValue(group, "cue_default", value > 0 ? 1 : 0);
+        }
+    });
     this.pads = [];
     for (let i = 0; i < 4; i++) {
         this.pads[i] = new components.Button({
