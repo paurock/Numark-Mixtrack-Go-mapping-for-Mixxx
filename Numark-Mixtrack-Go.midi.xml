@@ -22,9 +22,24 @@
           Select a seek speed for when the deck is not playing.
         </description>
       </option>
-      <option variable="vinylModeDefaultStateOn" label="Vinyl Mode Default State On" type="boolean" default="true">
+      <option variable="vinylModeDefaultStateOn" label="Enable Vinyl Mode" type="boolean" default="true">
         <description>
-          Check this box for the Vinyl Mode to be activated from the start.
+          Restore this setting when the controller is loaded.
+        </description>
+      </option>
+    </group>
+    <group label="Mixer Controls">
+      <option variable="filterModeByDefault" label="Use FILTER mode for Filter/Low knob" type="boolean" default="false">
+        <description>
+          When enabled, the Filter/Low knob controls the channel filter; when disabled, it controls Low EQ.
+          The selected setting is restored when the controller is loaded.
+        </description>
+      </option>
+    </group>
+    <group label="Fade FX">
+      <option variable="fadeFxEnabled" label="Enable Fade FX" type="boolean" default="true">
+        <description>
+          Restore the selected Fade FX state when the controller is loaded.
         </description>
       </option>
     </group>
@@ -52,13 +67,19 @@
           makes that deck active. Uses the configured Play/Pause fade or Vinyl Start/Stop behavior.
         </description>
       </option>
+      <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck when another deck becomes active" type="boolean" default="false">
+        <description>
+          Stop the previously active deck when the crossfader activates the other deck.
+          The setting is applied only on an actual active-deck change, not during initialization.
+        </description>
+      </option>
     </group>
     <group label="Pad Mode Keys">
-      <option variable="stemsButtonsAsModeKeys" label="Use STEMS Buttons as Mode Keys" type="boolean" default="false">
+      <option variable="stemsButtonsAsModeKeys" label="STEMS buttons switch pad mode" type="boolean" default="false">
         <description>
-          Select the active deck's pad mode directly: left ACAPEL = Hot Cue,
-          left INSTRU = Loops, right ACAPEL = FX, right INSTRU = Sampler.
-          When disabled, ACAPEL and INSTRU retain their original STEMS functions.
+          When enabled, ACAPEL and INSTRU switch the active deck's pad mode:
+          left ACAPEL = Hot Cue, left INSTRU = Loops, right ACAPEL = FX,
+          right INSTRU = Sampler. When disabled, they retain their original STEMS functions.
         </description>
       </option>
     </group>
