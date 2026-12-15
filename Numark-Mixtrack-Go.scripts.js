@@ -1070,7 +1070,10 @@ NumarkMixtrackGo.shutdown = function() {
         if (!deck) return;
         deck.modeLedRefresh.stop();
         if (deck.playFadeButton.tapTimer) engine.stopTimer(deck.playFadeButton.tapTimer);
+        if (deck.playFadeButton.holdTimer) engine.stopTimer(deck.playFadeButton.holdTimer);
         deck.playFadeButton.tapTimer = 0;
+        deck.playFadeButton.holdTimer = 0;
+        deck.playFadeButton.playHeld = false;
         deck.loadButton.stop();
         cancelPendingDeckLoad(engine, deck.playFadeButton);
         deck.vinylTransport.cancel();
@@ -1970,14 +1973,14 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 }
 
                 if (monitorDeckDoubleTapRewind && isHardLockMonitor(group)) {
-                if (this.tapTimer) {
-                    cancelPlayTap(this);
-                    stopAndRewind(this);
-                } else {
-                    this.tapTimer = engine.beginTimer(300, () => {
-                        this.tapTimer = 0;
-                        if (isHardLockMonitor(group)) this.togglePlayback();
-                    }, true);
+                    if (this.tapTimer) {
+                        cancelPlayTap(this);
+                        stopAndRewind(this);
+                    } else {
+                        this.tapTimer = engine.beginTimer(300, () => {
+                            this.tapTimer = 0;
+                            if (isHardLockMonitor(group)) this.togglePlayback();
+                        }, true);
                     }
                     return;
                 }
