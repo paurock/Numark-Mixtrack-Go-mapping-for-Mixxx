@@ -78,10 +78,10 @@
           makes that deck active. Uses the configured Play/Pause fade or Vinyl Start/Stop behavior.
         </description>
       </option>
-      <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck when another deck becomes active" type="boolean" default="false">
+      <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
         <description>
-          Stop the previously active deck when the crossfader activates the other deck.
-          The setting is applied only on an actual active-deck change, not during initialization.
+          Keep the previous deck playing after the active deck changes at the configured threshold.
+          Stop the monitor deck only when the crossfader reaches the corresponding physical edge (0% or 100%).
         </description>
       </option>
     </group>
