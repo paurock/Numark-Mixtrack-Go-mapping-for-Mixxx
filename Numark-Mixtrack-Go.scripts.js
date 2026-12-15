@@ -1664,10 +1664,25 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         const effective = position * (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
         const leftThreshold = activeDeckThresholdsValid ? activeDeckLeftThreshold : 40;
         const rightThreshold = activeDeckThresholdsValid ? activeDeckRightThreshold : 60;
-        const side = effective <= (leftThreshold / 50 - 1) ? 0
-            : effective >= (rightThreshold / 50 - 1) ? 2 : null;
-        if (side === null) return;
+        const leftBoundary = leftThreshold / 50 - 1;
+        const rightBoundary = rightThreshold / 50 - 1;
         const groups = ["[Channel1]", "[Channel2]"];
+        const currentOrientation = this.activePadDeck === null ? null
+            : engine.getValue(groups[this.activePadDeck], "orientation");
+        let side = null;
+
+        // Keep the current deck through the dead zone. Switch at 40% when
+        // moving away from the left edge, and at 60% when moving away from the right.
+        if (currentOrientation === 0) {
+            if (effective >= leftBoundary) side = 2;
+        } else if (currentOrientation === 2) {
+            if (effective <= rightBoundary) side = 0;
+        } else {
+            side = effective <= leftBoundary ? 0
+                : effective >= rightBoundary ? 2 : null;
+        }
+
+        if (side === null) return;
         const next = groups.findIndex(group => engine.getValue(group, "orientation") === side);
         if (next < 0 || next === this.activePadDeck) return;
         const previous = this.activePadDeck;
