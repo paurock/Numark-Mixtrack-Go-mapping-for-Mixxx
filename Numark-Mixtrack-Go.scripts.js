@@ -777,6 +777,7 @@ NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
 const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
 const monitorDeckDoubleTapRewind = [true, 1, "true", "1"].includes(engine.getSetting("monitorDeckDoubleTapRewind"));
+const monitorDeckSyncHoldResetTempo = settingEnabled(engine.getSetting("monitorDeckSyncHoldResetTempo"));
 const autoPlayOnActiveDeckSwitch = [true, 1, "true", "1"].includes(engine.getSetting("autoPlayOnActiveDeckSwitch"));
 const stemsButtonsAsModeKeys = settingEnabled(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
@@ -1453,7 +1454,14 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             this.cancelManual(group);
             // Defer native action until release to distinguish a two-button chord.
             if (now() - this.pressedAt[index] >= 1000) {
-                set(group, "sync_mode", get(group, "sync_mode") > 0 ? 0 : 1);
+                const activeDeck = NumarkMixtrackGo.crossFader.activePadDeck;
+                if (this.enabled && monitorDeckSyncHoldResetTempo &&
+                    activeDeck !== null && activeDeck !== index) {
+                    this.cancelManual(group);
+                    set(group, "rate", 0);
+                } else {
+                    set(group, "sync_mode", get(group, "sync_mode") > 0 ? 0 : 1);
+                }
             } else {
                 set(group, "sync_enabled", 1);
                 set(group, "sync_enabled", 0);
