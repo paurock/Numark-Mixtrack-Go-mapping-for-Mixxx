@@ -1546,10 +1546,14 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             const pending = this.phasePending;
             if (!pending || pending.group !== group) return;
             this.phasePending = null;
-            if (pending.key !== trackKey(group) || this.manual[group]) return;
-            const current = get(group, "rate");
-            if (Number.isFinite(current) && Math.abs(current - pending.rate) <= 0.002)
-                trigger(group, "beatsync_phase");
+            engine.beginTimer(50, () => {
+                if (pending.key !== trackKey(group) || this.manual[group]) return;
+                const current = get(group, "rate");
+                if (get(group, "play") && Number.isFinite(current) &&
+                    Math.abs(current - pending.rate) <= 0.002) {
+                    trigger(group, "beatsync_phase");
+                }
+            }, true);
         },
 
         restorePrepared: function() {
