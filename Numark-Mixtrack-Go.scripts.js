@@ -1662,10 +1662,6 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
         if (previous !== null) {
             decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
-            const previousGroup = groups[previous];
-            if (stopMonitorDeckOnActivation) {
-                decks[previous].stopForMonitor();
-            }
         }
         if (decks[next]) {
             decks[next].resetPadMode();
@@ -1693,6 +1689,14 @@ NumarkMixtrackGo.crossFader = new components.Pot({
             engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
             engine.setValue("[Channel2]", "pfl", value === 0 ? 1 : 0);
             // PFL remains automatic regardless of Smart Sync.
+
+            // Stop the monitor deck only after the crossfader reaches the matching
+            // physical edge. Active-deck switching remains governed by 40/60 thresholds.
+            if (stopMonitorDeckOnActivation && this.activePadDeck !== null) {
+                const monitorDeck = this.activePadDeck === 0 ? 1 : 0;
+                const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
+                if (decks[monitorDeck]) decks[monitorDeck].stopForMonitor();
+            }
         }
 
         // Ignore duplicate MIDI reports: a stationary crossfader must not erase
