@@ -29,7 +29,7 @@
       </option>
     </group>
     <group label="Mixer Controls">
-      <option variable="filterModeByDefault" label="Use FILTER mode for Filter/Low knob" type="boolean" default="false">
+      <option variable="filterModeByDefault" label="Use FILTER mode for Filter/Low knob" type="boolean" default="true">
         <description>
           When enabled, the Filter/Low knob controls the channel filter; when disabled, it controls Low EQ.
           The selected setting is restored when the controller is loaded.
