@@ -2646,7 +2646,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     // Shift + platter: fast scrub through the track
     this.jogShiftScrub = new components.Button({
         input: function(_channel, _control, value) {
-            if (hardActiveDeckLock && !isHardLockMonitor(group)) return;
             const duration = engine.getValue(group, "duration");
             if (duration <= 0) {
                 return;
