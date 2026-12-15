@@ -1538,27 +1538,18 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
                 this.phasePending = null;
                 return;
             }
-            this.checkPendingPhase();
             this.recover(main);
             this.prepare(main, otherOf(main));
         },
 
-        checkPendingPhase: function() {
+        onPlay: function(group) {
             const pending = this.phasePending;
-            if (!pending) return;
-            if (pending.key !== trackKey(pending.group) || this.manual[pending.group]) {
-                this.phasePending = null;
-                return;
-            }
-            const current = get(pending.group, "rate");
-            if (!Number.isFinite(current) || Math.abs(current - pending.rate) > 0.002) {
-                this.phasePending = null;
-                return;
-            }
-            if (get(pending.group, "play")) {
-                trigger(pending.group, "beatsync_phase");
-                this.phasePending = null;
-            }
+            if (!pending || pending.group !== group) return;
+            this.phasePending = null;
+            if (pending.key !== trackKey(group) || this.manual[group]) return;
+            const current = get(group, "rate");
+            if (Number.isFinite(current) && Math.abs(current - pending.rate) <= 0.002)
+                trigger(group, "beatsync_phase");
         },
 
         restorePrepared: function() {
@@ -1765,6 +1756,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         engine.setValue("[Master]", "crossfader", position);
 
         this.updateActivePadDeck(position, false);
+        NumarkMixtrackGo.tempoRecovery.setPosition(value);
 
         // Start playback later than the active-deck/Smart Sync handoff:
         // right deck at its original 60% threshold, left deck at 40%.
@@ -1786,7 +1778,6 @@ NumarkMixtrackGo.crossFader = new components.Pot({
             }
         }
 
-        NumarkMixtrackGo.tempoRecovery.setPosition(value);
         if (hardActiveDeckLock) [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => { if (deck) deck.enforceHardLock(); });
 
         if (enteredEdge) {
@@ -2391,7 +2382,9 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // set play led default state
     const playConnection = engine.makeConnection(group, "play", function() {
-        if (engine.getValue(group, "play")=== 0) {
+        if (engine.getValue(group, "play") === 1) {
+            NumarkMixtrackGo.tempoRecovery.onPlay(group);
+        } else {
             NumarkMixtrackGo.led.setPlayDim(deckIndex);
             //if play stops and fade fx is on, the effects need to be reset (same on serato)
             if (isFadeFxOn) {
