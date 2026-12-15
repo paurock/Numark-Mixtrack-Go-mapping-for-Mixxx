@@ -658,6 +658,7 @@ var pitchBendSharpnessSetting = engine.getSetting("pitchBendSharpness");
 var stripSearchSpeedSetting = engine.getSetting("stripSearchSpeed");
 var isVinylModeInitiallyActivated = engine.getSetting("vinylModeDefaultStateOn");
 var initialLEDSettingDelay = engine.getSetting("initialLEDSettingDelay");
+var smartSyncEnabledByDefault = engine.getSetting("smartSyncEnabledByDefault") !== false;
 
 // Keep the Fade FX indicator steady in both normal and Shift layers.
 function refreshFadeFxLed() {
@@ -855,8 +856,8 @@ NumarkMixtrackGo.init = function() {
     }
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
-    // Smart Sync is enabled on startup; the two-SYNC hold still toggles it.
-    if (!NumarkMixtrackGo.tempoRecovery.enabled) NumarkMixtrackGo.tempoRecovery.toggle();
+    // Smart Sync startup state is configurable; the two-SYNC hold still toggles it.
+    if (smartSyncEnabledByDefault && !NumarkMixtrackGo.tempoRecovery.enabled) NumarkMixtrackGo.tempoRecovery.toggle();
 
     // https://github.com/mixxxdj/mixxx/wiki/Serato%20sysex
     midi.sendSysexMsg(ControllerStatusSysex, ControllerStatusSysex.length);
