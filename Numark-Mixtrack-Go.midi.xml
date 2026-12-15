@@ -61,6 +61,12 @@
       </option>
     </group>
     <group label="Playback">
+      <option variable="playingTrackColorHighlight" label="Use color to highlight the playing track" type="boolean" default="true">
+        <description>
+          Temporarily colors the currently audible main-deck track. Any leftover highlight color
+          on tracks loaded when this mapping starts is cleared automatically.
+        </description>
+      </option>
       <option variable="activeDeckLeftThreshold" label="Left deck activation threshold (%)" type="integer" min="0" max="100" step="1" default="40">
         <description>
           Activate the left deck when the crossfader moves below this percentage of its travel.
