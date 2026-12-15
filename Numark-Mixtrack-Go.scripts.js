@@ -1691,15 +1691,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         if (previous !== null) {
             decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
         }
-        if (decks[next]) {
-            decks[next].resetPadMode();
-            const group = groups[next];
-            if (allowAutoPlay && autoPlayOnActiveDeckSwitch &&
-                engine.getValue(group, "track_loaded") === 1 &&
-                engine.getValue(group, "play") === 0) {
-                decks[next].playFadeButton.togglePlayback();
-            }
-        }
+        if (decks[next]) decks[next].resetPadMode();
     },
     input: function(_channel, _control, value) {
         const previous = this.lastPosition === null
@@ -1707,9 +1699,35 @@ NumarkMixtrackGo.crossFader = new components.Pot({
             : this.lastPosition;
         const enteredEdge = this.lastPosition !== value && (value === 0 || value === 127);
         this.lastPosition = value;
-        engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
+        const position = script.absoluteLin(value, -1.0, 1.0, 0, 127);
+        const previousPosition = script.absoluteLin(previous, -1.0, 1.0, 0, 127);
+        const reverse = engine.getValue("[Mixer Profile]", "xFaderReverse") === 1;
+        const effective = position * (reverse ? -1 : 1);
+        const previousEffective = previousPosition * (reverse ? -1 : 1);
+        engine.setValue("[Master]", "crossfader", position);
 
-        this.updateActivePadDeck(script.absoluteLin(value, -1.0, 1.0, 0, 127), true);
+        this.updateActivePadDeck(position, false);
+
+        // Start playback later than the active-deck/Smart Sync handoff:
+        // right deck at its original 60% threshold, left deck at 40%.
+        if (autoPlayOnActiveDeckSwitch) {
+            const leftThreshold = activeDeckThresholdsValid ? activeDeckLeftThreshold : 40;
+            const rightThreshold = activeDeckThresholdsValid ? activeDeckRightThreshold : 60;
+            const leftBoundary = leftThreshold / 50 - 1;
+            const rightBoundary = rightThreshold / 50 - 1;
+            const groups = ["[Channel1]", "[Channel2]"];
+            const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
+            const rightReached = previousEffective < rightBoundary && effective >= rightBoundary;
+            const leftReached = previousEffective > leftBoundary && effective <= leftBoundary;
+            const next = rightReached ? groups.findIndex(group => engine.getValue(group, "orientation") === 2)
+                : leftReached ? groups.findIndex(group => engine.getValue(group, "orientation") === 0) : -1;
+            if (next >= 0 && this.activePadDeck === next &&
+                engine.getValue(groups[next], "track_loaded") === 1 &&
+                engine.getValue(groups[next], "play") === 0 && decks[next]) {
+                decks[next].playFadeButton.togglePlayback();
+            }
+        }
+
         NumarkMixtrackGo.tempoRecovery.setPosition(value);
         if (hardActiveDeckLock) [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => { if (deck) deck.enforceHardLock(); });
 
