@@ -693,7 +693,7 @@ const fadeSeconds = configuredFade === null || configuredFade === undefined ||
 NumarkMixtrackGo.playFadeDurationMs =
     (Number.isFinite(fadeSeconds) ? Math.max(0, Math.min(10, fadeSeconds)) : 1.5) * 1000;
 
-function createMainTrackHighlight(engine, now = Date.now) {
+function createMainTrackHighlight(engine, enabled = true, now = Date.now) {
     const groups = ["[Channel1]", "[Channel2]"];
     const mainColor = 0x800020;
     const get = (group, control) => engine.getValue(group, control);
@@ -711,6 +711,14 @@ function createMainTrackHighlight(engine, now = Date.now) {
         blockedUntil: {},
         start: function() {
             if (this.timer) return;
+            // Clear a highlight left behind by an interrupted previous session.
+            // The highlight color is reserved by this mapping.
+            groups.forEach(group => {
+                if (key(group) !== null && get(group, "track_color") === mainColor) {
+                    set(group, -1);
+                }
+            });
+            if (!enabled) return;
             this.timer = engine.beginTimer(250, () => this.tick());
             this.tick();
         },
@@ -773,7 +781,8 @@ function createMainTrackHighlight(engine, now = Date.now) {
     };
 }
 
-NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
+const playingTrackColorHighlight = settingEnabled(engine.getSetting("playingTrackColorHighlight"));
+NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine, playingTrackColorHighlight);
 
 const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
 const monitorDeckDoubleTapRewind = [true, 1, "true", "1"].includes(engine.getSetting("monitorDeckDoubleTapRewind"));
