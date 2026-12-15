@@ -1384,7 +1384,7 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
     return {
         enabled: false, timer: 0, holdTimer: 0, down: [false, false],
         pressedAt: [0, 0], chord: false, position: null, edge: null,
-        prepared: null, recovery: null, main: null, manual: {}, blink: true,
+        prepared: null, phasePending: null, recovery: null, main: null, manual: {}, blink: true,
 
         refreshLed: function(index) {
             if (this.enabled) {
@@ -1405,6 +1405,7 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             this.holdTimer = 0;
             this.enabled = false;
             this.prepared = null;
+            this.phasePending = null;
             this.recovery = null;
             this.down = [false, false];
             this.chord = false;
@@ -1416,6 +1417,7 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
                 this.timer = 0;
                 this.enabled = false;
                 this.prepared = null;
+                this.phasePending = null;
                 this.recovery = null;
                 this.manual = {};
                 this.refreshLeds();
@@ -1428,6 +1430,7 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             this.enabled = true;
             this.manual = {};
             this.prepared = null;
+            this.phasePending = null;
             this.recovery = null;
             if (this.position === null) this.position = Math.round((get("[Master]", "crossfader") + 1) * 127 / 2);
             this.main = activeMain();
@@ -1484,12 +1487,14 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             this.manual[group] = true;
             if (this.recovery && this.recovery.group === group) this.recovery = null;
             if (this.prepared && this.prepared.group === group) this.prepared = null;
+            if (this.phasePending && this.phasePending.group === group) this.phasePending = null;
         },
 
         trackChanged: function(group) {
             delete this.manual[group];
             if (this.recovery && this.recovery.group === group) this.recovery = null;
             if (this.prepared && this.prepared.group === group) this.prepared = null;
+            if (this.phasePending && this.phasePending.group === group) this.phasePending = null;
         },
 
         setPosition: function(value) {
@@ -1499,12 +1504,22 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             const main = activeMain();
             if (!main) return;
             if (this.main !== main) {
+                const previousMain = this.main;
+                // A fast fader move can cross both thresholds between timer ticks.
+                // Prepare against the outgoing deck before discarding the handoff state.
+                if (previousMain && (!this.prepared || this.prepared.group !== main))
+                    this.prepare(previousMain, main);
+
                 const prepared = this.prepared;
                 this.recovery = null;
+                this.phasePending = null;
                 if (prepared && prepared.group === main &&
                     prepared.key === trackKey(main) && !this.manual[main] &&
                     !locked() && Math.abs(get(main, "rate") - prepared.rate) < 0.002) {
                     this.recovery = {group: main, key: prepared.key, started: false};
+                    if (!prepared.playing) {
+                        this.phasePending = {group: main, key: prepared.key, rate: prepared.rate};
+                    }
                 }
                 this.main = main;
                 this.prepared = null;
@@ -1520,13 +1535,56 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             if (locked()) {
                 this.recovery = null;
                 this.prepared = null;
+                this.phasePending = null;
                 return;
             }
+            this.checkPendingPhase();
             this.recover(main);
             this.prepare(main, otherOf(main));
         },
 
+        checkPendingPhase: function() {
+            const pending = this.phasePending;
+            if (!pending) return;
+            if (pending.key !== trackKey(pending.group) || this.manual[pending.group]) {
+                this.phasePending = null;
+                return;
+            }
+            const current = get(pending.group, "rate");
+            if (!Number.isFinite(current) || Math.abs(current - pending.rate) > 0.002) {
+                this.phasePending = null;
+                return;
+            }
+            if (get(pending.group, "play")) {
+                trigger(pending.group, "beatsync_phase");
+                this.phasePending = null;
+            }
+        },
+
+        restorePrepared: function() {
+            const prepared = this.prepared;
+            if (!prepared) return;
+            const current = get(prepared.group, "rate");
+            if (Number.isFinite(current) && Math.abs(current - prepared.rate) <= 0.002 &&
+                Number.isFinite(prepared.originalRate)) {
+                set(prepared.group, "rate", prepared.originalRate);
+            }
+            this.prepared = null;
+        },
+
         prepare: function(main, other) {
+            const mainOrientation = get(main, "orientation");
+            const effective = (this.position / 127 * 2 - 1) *
+                (get("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
+            const leftBoundary = (activeDeckThresholdsValid ? activeDeckLeftThreshold : 40) / 50 - 1;
+            const rightBoundary = (activeDeckThresholdsValid ? activeDeckRightThreshold : 60) / 50 - 1;
+            const inHandoffZone = mainOrientation === 0 ? effective >= leftBoundary
+                : mainOrientation === 2 ? effective <= rightBoundary : false;
+            if (!inHandoffZone) {
+                if (this.prepared && this.prepared.group === other) this.restorePrepared();
+                return;
+            }
+
             const key = trackKey(other);
             if (!trackKey(main) || !key || !get(main, "play") || this.manual[other]) return;
             const native = get(other, "file_bpm");
@@ -1540,14 +1598,14 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
                 return;
             }
             if (desired === null) {
-                if (old && Math.abs(current) > 0.00001) set(other, "rate", 0);
-                this.prepared = null;
+                if (old) this.restorePrepared();
                 return;
             }
+            const originalRate = old ? old.originalRate : current;
             if (Math.abs(current - desired) > 0.00001) set(other, "rate", desired);
             const playing = !!get(other, "play");
             if (playing && (!old || !old.playing)) trigger(other, "beatsync_phase");
-            this.prepared = {group: other, key, rate: desired, playing};
+            this.prepared = {group: other, key, rate: desired, originalRate, playing};
         },
 
         recover: function(main) {
