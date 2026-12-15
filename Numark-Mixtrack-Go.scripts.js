@@ -642,6 +642,13 @@ const settingEnabled = value => [true, 1, "true", "1"].includes(value);
 let isFadeFxOn = settingEnabled(engine.getSetting("fadeFxEnabled"));
 const stopMonitorDeckOnActivation = settingEnabled(engine.getSetting("stopMonitorDeckOnActivation"));
 const filterModeByDefault = settingEnabled(engine.getSetting("filterModeByDefault"));
+const readThreshold = (name, fallback) => {
+    const value = Number(engine.getSetting(name));
+    return Number.isInteger(value) && value >= 0 && value <= 100 ? value : fallback;
+};
+const activeDeckLeftThreshold = readThreshold("activeDeckLeftThreshold", 40);
+const activeDeckRightThreshold = readThreshold("activeDeckRightThreshold", 60);
+const activeDeckThresholdsValid = activeDeckLeftThreshold < activeDeckRightThreshold;
 
 // only used for it's length
 const padModes = ["hotcue", "loops", "fx", "sampler", "stems"];
@@ -1634,7 +1641,10 @@ NumarkMixtrackGo.crossFader = new components.Pot({
     hardLockSide: null,
     updateActivePadDeck: function(position, allowAutoPlay = false) {
         const effective = position * (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
-        const side = effective <= -1 ? 0 : effective >= 1 ? 2 : null;
+        const leftThreshold = activeDeckThresholdsValid ? activeDeckLeftThreshold : 40;
+        const rightThreshold = activeDeckThresholdsValid ? activeDeckRightThreshold : 60;
+        const side = effective <= (leftThreshold / 50 - 1) ? 0
+            : effective >= (rightThreshold / 50 - 1) ? 2 : null;
         if (side === null) return;
         const groups = ["[Channel1]", "[Channel2]"];
         const next = groups.findIndex(group => engine.getValue(group, "orientation") === side);
