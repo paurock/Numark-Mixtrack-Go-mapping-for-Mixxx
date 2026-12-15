@@ -1655,10 +1655,8 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         if (previous !== null) {
             decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
             const previousGroup = groups[previous];
-            if (stopMonitorDeckOnActivation &&
-                engine.getValue(previousGroup, "track_loaded") === 1 &&
-                engine.getValue(previousGroup, "play") === 1) {
-                decks[previous].playFadeButton.togglePlayback();
+            if (stopMonitorDeckOnActivation) {
+                decks[previous].stopForMonitor();
             }
         }
         if (decks[next]) {
@@ -1945,6 +1943,30 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             if (button.fadeDirection === "out") cancelFade(button);
             if (vinylTransport.direction === "out") vinylTransport.cancel();
         }
+    };
+
+    this.stopForMonitor = () => {
+        if (engine.getValue(group, "track_loaded") !== 1 ||
+            engine.getValue(group, "play") !== 1) return;
+
+        const button = this.playFadeButton;
+        cancelPlayTap(button);
+        cancelPendingDeckLoad(engine, button);
+
+        const autoNext = NumarkMixtrackGo.autoNext.decks[deckNumber];
+        if (autoNext) {
+            autoNext.cancelPending();
+            autoNext.inhibitManualStop = true;
+            autoNext.wasPlaying = false;
+            autoNext.nearEndWhilePlaying = false;
+        }
+
+        vinylTransport.cancel();
+        engine.setValue(group, "scratch2_enable", 0);
+        engine.setValue(group, "scratch2", 0);
+        cancelFade(button);
+        if (engine.isScratching(deckNumber)) engine.scratchDisable(deckNumber, false);
+        engine.setValue(group, "play", 0);
     };
 
     // Configurable fade on the main deck Play/Pause buttons.
