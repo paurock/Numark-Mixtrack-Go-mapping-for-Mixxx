@@ -2610,7 +2610,13 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
             if (this.isPress(channel, control, value, status)) {
                 if (hardActiveDeckLock && !isHardLockMonitor(group)) return;
-                vinylTransport.cancel();
+                // Touching the platter must not cancel an in-progress Vinyl Stop.
+                // Complete the stop immediately; otherwise cancel() would leave playback running.
+                if (vinylTransport.direction === "out") {
+                    vinylTransport.cancel(true);
+                } else {
+                    vinylTransport.cancel();
+                }
                 if (engine.getValue(group, "play") === 0 || this.vinylMode) {
                     engine.scratchEnable(this.deck,
                         this.wheelResolution,
