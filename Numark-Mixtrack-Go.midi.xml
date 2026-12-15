@@ -61,6 +61,17 @@
       </option>
     </group>
     <group label="Playback">
+      <option variable="activeDeckLeftThreshold" label="Left deck activation threshold (%)" type="integer" min="0" max="100" step="1" default="40">
+        <description>
+          Activate the left deck when the crossfader moves below this percentage of its travel.
+        </description>
+      </option>
+      <option variable="activeDeckRightThreshold" label="Right deck activation threshold (%)" type="integer" min="0" max="100" step="1" default="60">
+        <description>
+          Activate the right deck when the crossfader moves above this percentage of its travel.
+          The active deck is retained between the left and right thresholds.
+        </description>
+      </option>
       <option variable="autoPlayOnActiveDeckSwitch" label="Auto-play when a deck becomes active" type="boolean" default="false">
         <description>
           Automatically start a loaded, stopped deck when the crossfader reaches its side and
