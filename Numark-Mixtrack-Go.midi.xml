@@ -45,6 +45,14 @@
         </description>
       </option>
     </group>
+    <group label="Playback">
+      <option variable="autoPlayOnActiveDeckSwitch" label="Auto-play when a deck becomes active" type="boolean" default="false">
+        <description>
+          Automatically start a loaded, stopped deck when the crossfader reaches its side and
+          makes that deck active. Uses the configured Play/Pause fade or Vinyl Start/Stop behavior.
+        </description>
+      </option>
+    </group>
     <group label="Pad Mode Keys">
       <option variable="stemsButtonsAsModeKeys" label="Use STEMS Buttons as Mode Keys" type="boolean" default="false">
         <description>
