@@ -786,7 +786,6 @@ NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine, playingTr
 
 const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
 const monitorDeckDoubleTapRewind = [true, 1, "true", "1"].includes(engine.getSetting("monitorDeckDoubleTapRewind"));
-const monitorDeckSyncHoldResetTempo = settingEnabled(engine.getSetting("monitorDeckSyncHoldResetTempo"));
 const autoPlayOnActiveDeckSwitch = [true, 1, "true", "1"].includes(engine.getSetting("autoPlayOnActiveDeckSwitch"));
 const stemsButtonsAsModeKeys = settingEnabled(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
@@ -879,7 +878,7 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
     // Smart Sync startup state is configurable; the two-SYNC hold still toggles it.
-    if (smartSyncEnabledByDefault && !NumarkMixtrackGo.tempoRecovery.enabled) NumarkMixtrackGo.tempoRecovery.toggle();
+    if (smartSyncEnabledByDefault && !NumarkMixtrackGo.smartSync.enabled) NumarkMixtrackGo.smartSync.toggle();
 
     // https://github.com/mixxxdj/mixxx/wiki/Serato%20sysex
     midi.sendSysexMsg(ControllerStatusSysex, ControllerStatusSysex.length);
@@ -1085,7 +1084,9 @@ NumarkMixtrackGo.autoNext = {
 NumarkMixtrackGo.shutdown = function() {
     NumarkMixtrackGo.mainTrackHighlight.stop();
     if (isFadeFxOn) resetFadeFxFilters();
-    NumarkMixtrackGo.tempoRecovery.stop();
+    NumarkMixtrackGo.smartSync.stop();
+    NumarkMixtrackGo.syncButtons.stop();
+    NumarkMixtrackGo.pitchRecovery.stop();
     [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => {
         if (!deck) return;
         deck.modeLedRefresh.stop();
@@ -1352,40 +1353,75 @@ NumarkMixtrackGo.fadeFx = new components.Button({
     },
 });
 
-function smartSyncTarget(reference, native, limit) {
-    if (![reference, native, limit].every(Number.isFinite) || reference <= 0 || native <= 0 || limit < 0) return null;
-    const target = [reference, reference / 2, reference * 2].reduce((best, bpm) =>
-        Math.abs(bpm - native) < Math.abs(best - native) ? bpm : best);
-    return Math.abs(target / native - 1) <= limit + 1e-9 ? target : null;
-}
-
-function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now) {
+function createPitchRecovery(engine, now = Date.now) {
     const groups = ["[Channel1]", "[Channel2]"];
+    const states = [null, null];
     const get = (group, key) => engine.getValue(group, key);
     const set = (group, key, value) => engine.setValue(group, key, value);
-    const trackKey = group => get(group, "track_loaded") === 1 && get(group, "file_bpm") > 0
-        ? [get(group, "file_bpm"), get(group, "duration"), get(group, "track_samples")].join(":") : null;
-    const setting = engine.getSetting("smartSyncMaxPercent");
-    const limit = setting === undefined || setting === null || setting === "" ||
-        !Number.isFinite(Number(setting)) ? 0.08 : Math.max(0, Math.min(8, Number(setting))) / 100;
-    const activeMain = () => {
+    const cancel = group => {
+        const index = groups.indexOf(group);
+        if (index < 0 || !states[index]) return;
+        engine.stopTimer(states[index].timer);
+        states[index] = null;
+    };
+    return {
+        start: function(group, originalRate) {
+            const index = groups.indexOf(group);
+            if (index < 0 || !Number.isFinite(originalRate)) return;
+            const targetRate = states[index]?.targetRate ?? originalRate;
+            cancel(group);
+            const state = {targetRate, startRate: null, startedAt: 0, timer: 0};
+            states[index] = state;
+            state.timer = engine.beginTimer(20, () => {
+                if (states[index] !== state) return;
+                const currentRate = get(group, "rate");
+                if (!Number.isFinite(currentRate)) {
+                    cancel(group);
+                    return;
+                }
+                if (state.startRate === null) {
+                    state.startRate = currentRate;
+                    state.startedAt = now();
+                    if (Math.abs(currentRate - targetRate) < 0.00001) {
+                        set(group, "rate", targetRate);
+                        cancel(group);
+                        return;
+                    }
+                }
+                const progress = Math.min(1, (now() - state.startedAt) / 30000);
+                const eased = progress * progress * (3 - 2 * progress);
+                set(group, "rate", state.startRate + (targetRate - state.startRate) * eased);
+                if (progress >= 1) {
+                    set(group, "rate", targetRate);
+                    cancel(group);
+                }
+            });
+        },
+        cancel,
+        stop: function() {
+            groups.forEach(cancel);
+        }
+    };
+}
+
+function createSmartSync(engine, led, trigger, pitchRecovery) {
+    const groups = ["[Channel1]", "[Channel2]"];
+    const get = (group, key) => engine.getValue(group, key);
+    const setting = () => {
+        const value = Number(engine.getSetting("smartSyncMaxPercent"));
+        return Number.isFinite(value) ? Math.max(0, Math.min(8, value)) / 100 : 0.08;
+    };
+    const activeGroup = () => {
         const index = NumarkMixtrackGo.crossFader.activePadDeck;
         return index === 0 || index === 1 ? groups[index] : null;
     };
-    const otherOf = group => groups[group === groups[0] ? 1 : 0];
-    const locked = () => groups.some(group => get(group, "sync_mode") > 0);
-    const rateFor = (group, bpm, native) => {
-        const range = get(group, "rateRange");
-        const dir = get(group, "rate_dir");
-        if (!(range > 0) || Math.abs(dir) !== 1) return null;
-        const rate = (bpm / native - 1) / (range * dir);
-        return Math.abs(rate) <= 1 + 1e-9 ? Math.max(-1, Math.min(1, rate)) : null;
-    };
+    const effectivePosition = value =>
+        (value / 127 * 2 - 1) * (get("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
     return {
-        enabled: false, timer: 0, holdTimer: 0, down: [false, false],
-        pressedAt: [0, 0], chord: false, position: null, edge: null,
-        prepared: null, phasePending: null, recovery: null, main: null, manual: {}, blink: true,
-
+        enabled: false,
+        timer: 0,
+        position: null,
+        blink: true,
         refreshLed: function(index) {
             if (this.enabled) {
                 if (this.blink) led.setSyncBright(index);
@@ -1393,282 +1429,126 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             } else if (get(groups[index], "sync_enabled")) led.setSyncBright(index);
             else led.setSyncDim(index);
         },
-
         refreshLeds: function() {
             groups.forEach((_group, index) => this.refreshLed(index));
         },
-
         stop: function() {
             if (this.timer) engine.stopTimer(this.timer);
-            if (this.holdTimer) engine.stopTimer(this.holdTimer);
             this.timer = 0;
-            this.holdTimer = 0;
             this.enabled = false;
-            this.prepared = null;
-            this.phasePending = null;
-            this.recovery = null;
-            this.down = [false, false];
-            this.chord = false;
+            this.refreshLeds();
         },
-
         toggle: function() {
             if (this.enabled) {
-                if (this.timer) engine.stopTimer(this.timer);
-                this.timer = 0;
-                this.enabled = false;
-                this.prepared = null;
-                this.phasePending = null;
-                this.recovery = null;
-                this.manual = {};
-                this.refreshLeds();
+                this.stop();
                 return;
             }
-            // Prevent stale Sync Locks from changing incompatible tracks.
-            groups.forEach(group => {
-                if (get(group, "sync_mode") > 0) set(group, "sync_mode", 0);
-            });
             this.enabled = true;
-            this.manual = {};
-            this.prepared = null;
-            this.phasePending = null;
-            this.recovery = null;
-            if (this.position === null) this.position = Math.round((get("[Master]", "crossfader") + 1) * 127 / 2);
-            this.main = activeMain();
+            if (this.position === null) {
+                this.position = Math.round((get("[Master]", "crossfader") + 1) * 127 / 2);
+            }
             this.blink = true;
             this.refreshLeds();
             this.timer = engine.beginTimer(250, () => {
                 this.blink = get("[App]", "indicator_500ms") !== 0;
                 this.refreshLeds();
-                this.tick();
             });
-            this.tick();
+            this.checkCurrentPosition();
         },
+        sync: function() {
+            const main = activeGroup();
+            if (!main) return;
+            const monitor = groups[main === groups[0] ? 1 : 0];
+            const referenceBpm = get(main, "bpm");
+            const monitorBpm = get(monitor, "bpm");
+            if (![referenceBpm, monitorBpm].every(Number.isFinite) ||
+                referenceBpm <= 0 || monitorBpm <= 0 ||
+                Math.abs(referenceBpm / monitorBpm - 1) > setting()) return;
+            const originalRate = get(monitor, "rate");
+            if (!Number.isFinite(originalRate)) return;
+            trigger(monitor, "beatsync");
+            pitchRecovery.start(monitor, originalRate);
+        },
+        checkCurrentPosition: function() {
+            const main = NumarkMixtrackGo.crossFader.activePadDeck;
+            if (main !== 0 && main !== 1) return;
+            const effective = effectivePosition(this.position);
+            if ((main === 0 && effective > -0.4) ||
+                (main === 1 && effective < 0.4)) this.sync();
+        },
+        setPosition: function(value) {
+            const previous = this.position;
+            this.position = value;
+            if (!this.enabled || previous === null || previous === value) return;
+            const before = effectivePosition(previous);
+            const current = effectivePosition(value);
+            const main = NumarkMixtrackGo.crossFader.activePadDeck;
+            if ((main === 0 && before <= -0.4 && current > -0.4) ||
+                (main === 1 && before >= 0.4 && current < 0.4)) this.sync();
+        }
+    };
+}
 
-        input: function(index, pressed) {
-            if (this.down[index] === pressed) return;
-            this.down[index] = pressed;
+function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date.now) {
+    const groups = ["[Channel1]", "[Channel2]"];
+    const down = [false, false];
+    const pressedAt = [0, 0];
+    let chord = false;
+    let holdTimer = 0;
+    return {
+        stop: function() {
+            if (holdTimer) engine.stopTimer(holdTimer);
+            holdTimer = 0;
+            down[0] = false;
+            down[1] = false;
+            chord = false;
+        },
+        input: function(_channel, _control, value, status, deckGroup) {
+            const index = groups.indexOf(deckGroup);
+            const pressed = (status & 0xF0) === 0x90 && value > 0;
+            if (index < 0 || down[index] === pressed) return;
+            down[index] = pressed;
             if (pressed) {
-                this.pressedAt[index] = now();
-                if (this.down.every(Boolean) && !this.chord) {
-                    this.chord = true;
-                    this.holdTimer = engine.beginTimer(1000, () => {
-                        this.holdTimer = 0;
-                        if (this.down.every(Boolean)) this.toggle();
+                pressedAt[index] = now();
+                if (down.every(Boolean) && !chord) {
+                    chord = true;
+                    holdTimer = engine.beginTimer(1000, () => {
+                        holdTimer = 0;
+                        if (down.every(Boolean)) smartSync.toggle();
                     }, true);
                 }
                 return;
             }
-            if (this.chord) {
-                if (this.holdTimer) engine.stopTimer(this.holdTimer);
-                this.holdTimer = 0;
-                if (!this.down.some(Boolean)) this.chord = false;
+            if (chord) {
+                if (holdTimer) engine.stopTimer(holdTimer);
+                holdTimer = 0;
+                if (!down.some(Boolean)) chord = false;
                 return;
             }
             const group = groups[index];
-            this.cancelManual(group);
-            // Defer native action until release to distinguish a two-button chord.
-            if (now() - this.pressedAt[index] >= 1000) {
-                const activeDeck = NumarkMixtrackGo.crossFader.activePadDeck;
-                if (this.enabled && monitorDeckSyncHoldResetTempo &&
-                    activeDeck !== null && activeDeck !== index) {
-                    this.cancelManual(group);
-                    set(group, "rate", 0);
-                } else {
-                    set(group, "sync_mode", get(group, "sync_mode") > 0 ? 0 : 1);
-                }
+            if (now() - pressedAt[index] >= 1000) {
+                engine.setValue(group, "sync_mode",
+                    engine.getValue(group, "sync_mode") > 0 ? 0 : 1);
             } else {
-                set(group, "sync_enabled", 1);
-                set(group, "sync_enabled", 0);
-            }
-        },
-
-        cancelManual: function(group) {
-            if (!this.enabled) return;
-            this.manual[group] = true;
-            if (this.recovery && this.recovery.group === group) this.recovery = null;
-            if (this.prepared && this.prepared.group === group) this.prepared = null;
-            if (this.phasePending && this.phasePending.group === group) this.phasePending = null;
-        },
-
-        trackChanged: function(group) {
-            delete this.manual[group];
-            if (this.recovery && this.recovery.group === group) this.recovery = null;
-            if (this.prepared && this.prepared.group === group) this.prepared = null;
-            if (this.phasePending && this.phasePending.group === group) this.phasePending = null;
-        },
-
-        setPosition: function(value) {
-            if (this.position === value) return;
-            this.position = value;
-            if (!this.enabled) return;
-            const main = activeMain();
-            if (!main) return;
-            if (this.main !== main) {
-                const previousMain = this.main;
-                // A fast fader move can cross both thresholds between timer ticks.
-                // Prepare against the outgoing deck before discarding the handoff state.
-                if (previousMain && (!this.prepared || this.prepared.group !== main))
-                    this.prepare(previousMain, main);
-
-                const prepared = this.prepared;
-                this.recovery = null;
-                this.phasePending = null;
-                if (prepared && prepared.group === main &&
-                    prepared.key === trackKey(main) && !this.manual[main] &&
-                    !locked() && Math.abs(get(main, "rate") - prepared.rate) < 0.002) {
-                    this.recovery = {group: main, key: prepared.key, started: false};
-                    if (!prepared.playing) {
-                        this.phasePending = {group: main, key: prepared.key, rate: prepared.rate};
-                    }
-                }
-                this.main = main;
-                this.prepared = null;
-                delete this.manual[otherOf(main)];
-            }
-            this.tick();
-        },
-
-        tick: function() {
-            if (!this.enabled) return;
-            const main = this.main || activeMain();
-            if (!main) return;
-            if (locked()) {
-                this.recovery = null;
-                this.prepared = null;
-                this.phasePending = null;
-                return;
-            }
-            this.recover(main);
-            this.prepare(main, otherOf(main));
-        },
-
-        onPosition: function(group) {
-            const pending = this.phasePending;
-            if (!pending || pending.group !== group || !get(group, "play")) return;
-            this.phasePending = null;
-            const current = get(group, "rate");
-            if (pending.key === trackKey(group) && !this.manual[group] &&
-                Number.isFinite(current) && Math.abs(current - pending.rate) <= 0.002) {
-                trigger(group, "beatsync_phase");
-            }
-        },
-
-        restorePrepared: function() {
-            const prepared = this.prepared;
-            if (!prepared) return;
-            const current = get(prepared.group, "rate");
-            if (Number.isFinite(current) && Math.abs(current - prepared.rate) <= 0.002 &&
-                Number.isFinite(prepared.originalRate)) {
-                set(prepared.group, "rate", prepared.originalRate);
-            }
-            this.prepared = null;
-        },
-
-        prepare: function(main, other) {
-            const mainOrientation = get(main, "orientation");
-            const effective = (this.position / 127 * 2 - 1) *
-                (get("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
-            const leftBoundary = (activeDeckThresholdsValid ? activeDeckLeftThreshold : 40) / 50 - 1;
-            const rightBoundary = (activeDeckThresholdsValid ? activeDeckRightThreshold : 60) / 50 - 1;
-            const inHandoffZone = mainOrientation === 0 ? effective >= leftBoundary
-                : mainOrientation === 2 ? effective <= rightBoundary : false;
-            if (!inHandoffZone) {
-                if (this.prepared && this.prepared.group === other) this.restorePrepared();
-                return;
-            }
-
-            const key = trackKey(other);
-            if (!trackKey(main) || !key || !get(main, "play") || this.manual[other]) return;
-            const native = get(other, "file_bpm");
-            const target = chooseTarget(get(main, "bpm"), native, limit);
-            const desired = target === null ? null : rateFor(other, target, native);
-            const current = get(other, "rate");
-            const old = this.prepared && this.prepared.group === other && this.prepared.key === key ? this.prepared : null;
-            if (!Number.isFinite(current)) return;
-            if (old && Math.abs(current - old.rate) > 0.002) {
-                this.cancelManual(other);
-                return;
-            }
-            if (desired === null) {
-                if (old) this.restorePrepared();
-                return;
-            }
-            const originalRate = old ? old.originalRate : current;
-            if (Math.abs(current - desired) > 0.00001) set(other, "rate", desired);
-            const playing = !!get(other, "play");
-            if (playing && (!old || !old.playing)) trigger(other, "beatsync_phase");
-            this.prepared = {group: other, key, rate: desired, originalRate, playing};
-        },
-
-        recover: function(main) {
-            const state = this.recovery;
-            if (!state || state.group !== main) return;
-            if (state.key !== trackKey(main) || this.manual[main]) {
-                this.recovery = null;
-                return;
-            }
-            if (!get(main, "play")) {
-                if (state.started) state.lastPosition = get(main, "playposition");
-                return;
-            }
-            const rate = get(main, "rate");
-            const position = get(main, "playposition");
-            const duration = get(main, "duration");
-            const range = get(main, "rateRange");
-            const dir = get(main, "rate_dir");
-            if (![rate, position, duration, range, dir].every(Number.isFinite) ||
-                duration <= 0 || range <= 0 || Math.abs(dir) !== 1) {
-                this.recovery = null;
-                return;
-            }
-            if (!state.started) {
-                if (Math.abs(rate) < 0.00001) {
-                    this.recovery = null;
-                    return;
-                }
-                state.started = true;
-                state.initialRate = rate;
-                state.lastRate = rate;
-                state.lastPosition = position;
-                state.range = range;
-                state.dir = dir;
-                state.progress = 0;
-                state.distance = Math.max(0.5 - position, 30 / duration);
-                return;
-            }
-            if (range !== state.range || dir !== state.dir || Math.abs(rate - state.lastRate) > 0.002) {
-                this.recovery = null;
-                return;
-            }
-            const delta = position - state.lastPosition;
-            state.lastPosition = position;
-            if (delta <= 0 || delta * duration > 2) return;
-            const progress = state.progress + delta / state.distance;
-            state.progress = progress >= 1 - 1e-9 ? 1 : progress;
-            const p = state.progress;
-            const target = state.initialRate * (1 - p * p * (3 - 2 * p));
-            const maxStep = 0.00025 / range;
-            const next = Math.abs(target - rate) <= maxStep ? target : rate + Math.sign(target - rate) * maxStep;
-            set(main, "rate", next);
-            state.lastRate = next;
-            if (p === 1 && Math.abs(next) < 0.00001) {
-                set(main, "rate", 0);
-                this.recovery = null;
+                pitchRecovery.cancel(group);
+                trigger(group, "beatsync");
             }
         }
     };
 }
 
-NumarkMixtrackGo.tempoRecovery = createTempoRecovery(
-    engine, NumarkMixtrackGo.led, (group, control) => script.triggerControl(group, control), smartSyncTarget
+NumarkMixtrackGo.pitchRecovery = createPitchRecovery(engine);
+NumarkMixtrackGo.smartSync = createSmartSync(
+    engine, NumarkMixtrackGo.led,
+    (group, control) => script.triggerControl(group, control),
+    NumarkMixtrackGo.pitchRecovery
 );
-
-NumarkMixtrackGo.syncButtons = {
-    input: function(_channel, _control, value, status, group) {
-        const index = group === "[Channel1]" ? 0 : 1;
-        NumarkMixtrackGo.tempoRecovery.input(index, (status & 0xF0) === 0x90 && value > 0);
-    }
-};
+NumarkMixtrackGo.syncButtons = createSyncButtons(
+    engine,
+    (group, control) => script.triggerControl(group, control),
+    NumarkMixtrackGo.smartSync,
+    NumarkMixtrackGo.pitchRecovery
+);
 
 // Resolve the main deck without changing transport or the opposite pad bank.
 // Hard lock uses its own hysteresis, independent of the Hot Cue reset at endpoints.
@@ -1757,7 +1637,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         engine.setValue("[Master]", "crossfader", position);
 
         this.updateActivePadDeck(position, false);
-        NumarkMixtrackGo.tempoRecovery.setPosition(value);
+        NumarkMixtrackGo.smartSync.setPosition(value);
 
         // Start playback later than the active-deck/Smart Sync handoff:
         // right deck at its original 60% threshold, left deck at 40%.
@@ -2250,7 +2130,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             vinylTransport.cancel();
             NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
         }
-        NumarkMixtrackGo.tempoRecovery.trackChanged(group);
+        NumarkMixtrackGo.pitchRecovery.cancel(group);
         isStemsTrackLoaded = false;
         if (engine.getValue(group, "track_loaded") === 1) {
             try { // stemsStateConnection is undefined in mixxx < 2.6
@@ -2357,7 +2237,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // sync led control
     const syncConnection = engine.makeConnection(group, "sync_enabled", function() {
-        NumarkMixtrackGo.tempoRecovery.refreshLed(deckIndex);
+        NumarkMixtrackGo.smartSync.refreshLed(deckIndex);
     });
 
     // cue led control
@@ -2390,10 +2270,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 resetFadeFxFilters();
             }
         }
-    });
-
-    const playpositionConnection = engine.makeConnection(group, "playposition", function() {
-        NumarkMixtrackGo.tempoRecovery.onPosition(group);
     });
 
     const playAndCueShiftTrackLoadedConnection = engine.makeConnection(group, "track_loaded", function() {
@@ -2581,7 +2457,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             // (the midi learning tool invert was failing and this is why i needed to implement the control in js)
             const invertedRate = rate * -1;
 
-            NumarkMixtrackGo.tempoRecovery.cancelManual(group);
+            NumarkMixtrackGo.pitchRecovery.cancel(group);
             engine.setValue(group, "rate", invertedRate);
         }
     });
