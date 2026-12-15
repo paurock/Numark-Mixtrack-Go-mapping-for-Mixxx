@@ -1359,8 +1359,10 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
     const setting = engine.getSetting("smartSyncMaxPercent");
     const limit = setting === undefined || setting === null || setting === "" ||
         !Number.isFinite(Number(setting)) ? 0.08 : Math.max(0, Math.min(8, Number(setting))) / 100;
-    const isEdge = value => value === 0 || value === 127;
-    const mainAt = value => groups[value === 0 ? 0 : 1];
+    const activeMain = () => {
+        const index = NumarkMixtrackGo.crossFader.activePadDeck;
+        return index === 0 || index === 1 ? groups[index] : null;
+    };
     const otherOf = group => groups[group === groups[0] ? 1 : 0];
     const locked = () => groups.some(group => get(group, "sync_mode") > 0);
     const rateFor = (group, bpm, native) => {
@@ -1373,7 +1375,7 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
     return {
         enabled: false, timer: 0, holdTimer: 0, down: [false, false],
         pressedAt: [0, 0], chord: false, position: null, edge: null,
-        prepared: null, recovery: null, manual: {}, blink: true,
+        prepared: null, recovery: null, main: null, manual: {}, blink: true,
 
         refreshLed: function(index) {
             if (this.enabled) {
@@ -1419,7 +1421,7 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             this.prepared = null;
             this.recovery = null;
             if (this.position === null) this.position = Math.round((get("[Master]", "crossfader") + 1) * 127 / 2);
-            this.edge = isEdge(this.position) ? this.position : null;
+            this.main = activeMain();
             this.blink = true;
             this.refreshLeds();
             this.timer = engine.beginTimer(250, () => {
@@ -1484,17 +1486,18 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
         setPosition: function(value) {
             if (this.position === value) return;
             this.position = value;
-            if (!this.enabled || !isEdge(value)) return;
-            if (this.edge !== value) {
-                const main = mainAt(value);
+            if (!this.enabled) return;
+            const main = activeMain();
+            if (!main) return;
+            if (this.main !== main) {
                 const prepared = this.prepared;
                 this.recovery = null;
-                if (this.edge !== null && prepared && prepared.group === main &&
+                if (prepared && prepared.group === main &&
                     prepared.key === trackKey(main) && !this.manual[main] &&
                     !locked() && Math.abs(get(main, "rate") - prepared.rate) < 0.002) {
                     this.recovery = {group: main, key: prepared.key, started: false};
                 }
-                this.edge = value;
+                this.main = main;
                 this.prepared = null;
                 delete this.manual[otherOf(main)];
             }
@@ -1502,8 +1505,9 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
         },
 
         tick: function() {
-            if (!this.enabled || !isEdge(this.position)) return;
-            const main = mainAt(this.position);
+            if (!this.enabled) return;
+            const main = this.main || activeMain();
+            if (!main) return;
             if (locked()) {
                 this.recovery = null;
                 this.prepared = null;
@@ -1681,8 +1685,8 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         this.lastPosition = value;
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
-        NumarkMixtrackGo.tempoRecovery.setPosition(value);
         this.updateActivePadDeck(script.absoluteLin(value, -1.0, 1.0, 0, 127), true);
+        NumarkMixtrackGo.tempoRecovery.setPosition(value);
         if (hardActiveDeckLock) [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => { if (deck) deck.enforceHardLock(); });
 
         if (enteredEdge) {
