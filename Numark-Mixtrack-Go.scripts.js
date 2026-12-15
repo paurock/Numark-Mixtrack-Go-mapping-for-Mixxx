@@ -766,6 +766,7 @@ function createMainTrackHighlight(engine, now = Date.now) {
 NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
 const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
+const monitorDeckDoubleTapRewind = [true, 1, "true", "1"].includes(engine.getSetting("monitorDeckDoubleTapRewind"));
 const stemsButtonsAsModeKeys = [true, 1, "true", "1"].includes(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
@@ -1934,7 +1935,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             }
 
             if (protectedPlaying()) return;
-            if (hardActiveDeckLock && isHardLockMonitor(group)) {
+            if (monitorDeckDoubleTapRewind && isHardLockMonitor(group)) {
                 if (this.tapTimer) {
                     cancelPlayTap(this);
                     stopAndRewind(this);
