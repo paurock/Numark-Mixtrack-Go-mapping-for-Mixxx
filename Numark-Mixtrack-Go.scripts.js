@@ -637,14 +637,17 @@ const beatloopPadSizes = beatloopPadSizePresets[engine.getSetting("loopPadSizesP
 // Shift + platter fast scrub: how many seconds of the track each jog tick moves
 const fastScrubSecondsPerTick = 0.75;
 
-// Fade FX state
-let isFadeFxOn = true;
+// Mapping settings are persisted by Mixxx and restored when the controller is loaded.
+const settingEnabled = value => [true, 1, "true", "1"].includes(value);
+let isFadeFxOn = settingEnabled(engine.getSetting("fadeFxEnabled"));
+const stopMonitorDeckOnActivation = settingEnabled(engine.getSetting("stopMonitorDeckOnActivation"));
+const filterModeByDefault = settingEnabled(engine.getSetting("filterModeByDefault"));
 
 // only used for it's length
 const padModes = ["hotcue", "loops", "fx", "sampler", "stems"];
 
 // 0 for filter, 1 for low
-let filterLowSwitch = 1;
+let filterLowSwitch = filterModeByDefault ? 0 : 1;
 
 // to disable the lights demo, from npredella@mixxxforums
 const IdentityRequestSysex = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7];
@@ -768,7 +771,7 @@ NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
 const monitorDeckDoubleTapRewind = [true, 1, "true", "1"].includes(engine.getSetting("monitorDeckDoubleTapRewind"));
 const autoPlayOnActiveDeckSwitch = [true, 1, "true", "1"].includes(engine.getSetting("autoPlayOnActiveDeckSwitch"));
-const stemsButtonsAsModeKeys = [true, 1, "true", "1"].includes(engine.getSetting("stemsButtonsAsModeKeys"));
+const stemsButtonsAsModeKeys = settingEnabled(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
 const allowEjectPlayingHiddenDeck = [true, 1, "true", "1"].includes(ejectHiddenSetting);
@@ -1639,7 +1642,15 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         const previous = this.activePadDeck;
         this.activePadDeck = next;
         const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
-        if (previous !== null) decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
+        if (previous !== null) {
+            decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
+            const previousGroup = groups[previous];
+            if (stopMonitorDeckOnActivation &&
+                engine.getValue(previousGroup, "track_loaded") === 1 &&
+                engine.getValue(previousGroup, "play") === 1) {
+                decks[previous].playFadeButton.togglePlayback();
+            }
+        }
         if (decks[next]) {
             decks[next].resetPadMode();
             const group = groups[next];
