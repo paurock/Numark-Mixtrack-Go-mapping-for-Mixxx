@@ -1671,12 +1671,12 @@ NumarkMixtrackGo.crossFader = new components.Pot({
             : engine.getValue(groups[this.activePadDeck], "orientation");
         let side = null;
 
-        // Keep the current deck through the dead zone. Switch at 40% when
-        // moving away from the left edge, and at 60% when moving away from the right.
+        // Keep the current deck through the dead zone. Switch to the
+        // right deck at its threshold, and to the left deck at its threshold.
         if (currentOrientation === 0) {
-            if (effective >= leftBoundary) side = 2;
+            if (effective >= rightBoundary) side = 2;
         } else if (currentOrientation === 2) {
-            if (effective <= rightBoundary) side = 0;
+            if (effective <= leftBoundary) side = 0;
         } else {
             side = effective <= leftBoundary ? 0
                 : effective >= rightBoundary ? 2 : null;
