@@ -1542,18 +1542,15 @@ function createTempoRecovery(engine, led, trigger, chooseTarget, now = Date.now)
             this.prepare(main, otherOf(main));
         },
 
-        onPlay: function(group) {
+        onPosition: function(group) {
             const pending = this.phasePending;
-            if (!pending || pending.group !== group) return;
+            if (!pending || pending.group !== group || !get(group, "play")) return;
             this.phasePending = null;
-            engine.beginTimer(50, () => {
-                if (pending.key !== trackKey(group) || this.manual[group]) return;
-                const current = get(group, "rate");
-                if (get(group, "play") && Number.isFinite(current) &&
-                    Math.abs(current - pending.rate) <= 0.002) {
-                    trigger(group, "beatsync_phase");
-                }
-            }, true);
+            const current = get(group, "rate");
+            if (pending.key === trackKey(group) && !this.manual[group] &&
+                Number.isFinite(current) && Math.abs(current - pending.rate) <= 0.002) {
+                trigger(group, "beatsync_phase");
+            }
         },
 
         restorePrepared: function() {
@@ -1727,9 +1724,9 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         // Keep the current deck through the dead zone. Switch to the
         // right deck at its threshold, and to the left deck at its threshold.
         if (currentOrientation === 0) {
-            if (effective >= rightBoundary) side = 2;
+            if (effective >= leftBoundary) side = 2;
         } else if (currentOrientation === 2) {
-            if (effective <= leftBoundary) side = 0;
+            if (effective <= rightBoundary) side = 0;
         } else {
             side = effective <= leftBoundary ? 0
                 : effective >= rightBoundary ? 2 : null;
@@ -2386,15 +2383,17 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // set play led default state
     const playConnection = engine.makeConnection(group, "play", function() {
-        if (engine.getValue(group, "play") === 1) {
-            NumarkMixtrackGo.tempoRecovery.onPlay(group);
-        } else {
+        if (engine.getValue(group, "play") !== 1) {
             NumarkMixtrackGo.led.setPlayDim(deckIndex);
             //if play stops and fade fx is on, the effects need to be reset (same on serato)
             if (isFadeFxOn) {
                 resetFadeFxFilters();
             }
         }
+    });
+
+    const playpositionConnection = engine.makeConnection(group, "playposition", function() {
+        NumarkMixtrackGo.tempoRecovery.onPosition(group);
     });
 
     const playAndCueShiftTrackLoadedConnection = engine.makeConnection(group, "track_loaded", function() {
