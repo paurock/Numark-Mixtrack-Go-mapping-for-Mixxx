@@ -155,6 +155,12 @@
           When disabled, hold both SYNC buttons for one second to enable it manually.
         </description>
       </option>
+      <option variable="monitorDeckSyncHoldResetTempo" label="Hold SYNC on monitor deck to reset tempo" type="boolean" default="true">
+        <description>
+          When Smart Sync is enabled, holding SYNC on the monitor deck resets its tempo
+          to the track's original BPM instead of toggling Sync Lock.
+        </description>
+      </option>
       <option variable="smartSyncMaxPercent" label="Maximum tempo deviation (%)" type="integer" min="0" max="8" step="1" default="8">
         <description>
           Maximum correction relative to the incoming track's original BPM.
