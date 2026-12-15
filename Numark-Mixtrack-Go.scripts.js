@@ -767,6 +767,7 @@ NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine);
 
 const hardActiveDeckLock = [true, 1, "true", "1"].includes(engine.getSetting("hardActiveDeckLock"));
 const monitorDeckDoubleTapRewind = [true, 1, "true", "1"].includes(engine.getSetting("monitorDeckDoubleTapRewind"));
+const autoPlayOnActiveDeckSwitch = [true, 1, "true", "1"].includes(engine.getSetting("autoPlayOnActiveDeckSwitch"));
 const stemsButtonsAsModeKeys = [true, 1, "true", "1"].includes(engine.getSetting("stemsButtonsAsModeKeys"));
 const hotcueStartsPlayback = [true, 1, "true", "1"].includes(engine.getSetting("hotcueStartsPlayback"));
 const ejectHiddenSetting = engine.getSetting("allowEjectPlayingHiddenDeck");
@@ -1625,7 +1626,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
     lastPosition: null,
     activePadDeck: null,
     hardLockSide: null,
-    updateActivePadDeck: function(position) {
+    updateActivePadDeck: function(position, allowAutoPlay = false) {
         const effective = position * (engine.getValue("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
         const side = effective <= -1 ? 0 : effective >= 1 ? 2 : null;
         if (side === null) return;
@@ -1636,7 +1637,15 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         this.activePadDeck = next;
         const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
         if (previous !== null) decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
-        if (decks[next]) decks[next].resetPadMode();
+        if (decks[next]) {
+            decks[next].resetPadMode();
+            const group = groups[next];
+            if (allowAutoPlay && autoPlayOnActiveDeckSwitch &&
+                engine.getValue(group, "track_loaded") === 1 &&
+                engine.getValue(group, "play") === 0) {
+                decks[next].playFadeButton.togglePlayback();
+            }
+        }
     },
     input: function(_channel, _control, value) {
         const previous = this.lastPosition === null
@@ -1647,7 +1656,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
 
         NumarkMixtrackGo.tempoRecovery.setPosition(value);
-        this.updateActivePadDeck(script.absoluteLin(value, -1.0, 1.0, 0, 127));
+        this.updateActivePadDeck(script.absoluteLin(value, -1.0, 1.0, 0, 127), true);
         if (hardActiveDeckLock) [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => { if (deck) deck.enforceHardLock(); });
 
         if (enteredEdge) {
