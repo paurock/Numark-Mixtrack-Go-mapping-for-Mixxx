@@ -1937,14 +1937,39 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         fadeDirection: null,
         normalVolume: null,
         tapTimer: 0,
+        holdTimer: 0,
+        playHeld: false,
+        longHoldHandled: false,
 
         input: function(_channel, _control, value) {
-            if (value !== 127) {
-                return;
-            }
+            if (value === 127) {
+                if (this.playHeld) return;
+                this.playHeld = true;
+                this.longHoldHandled = false;
 
-            if (protectedPlaying()) return;
-            if (monitorDeckDoubleTapRewind && isHardLockMonitor(group)) {
+                if (protectedPlaying()) {
+                    this.holdTimer = engine.beginTimer(2000, () => {
+                        this.holdTimer = 0;
+                        if (!this.playHeld || !protectedPlaying()) return;
+
+                        this.longHoldHandled = true;
+                        cancelPendingDeckLoad(engine, this);
+                        const autoNext = NumarkMixtrackGo.autoNext.decks[deckNumber];
+                        if (autoNext) {
+                            autoNext.cancelPending();
+                            autoNext.inhibitManualStop = true;
+                            autoNext.wasPlaying = false;
+                            autoNext.nearEndWhilePlaying = false;
+                        }
+                        vinylTransport.cancel();
+                        cancelFade(this);
+                        if (engine.isScratching(deckNumber)) engine.scratchDisable(deckNumber, false);
+                        engine.setValue(group, "play", 0);
+                    }, true);
+                    return;
+                }
+
+                if (monitorDeckDoubleTapRewind && isHardLockMonitor(group)) {
                 if (this.tapTimer) {
                     cancelPlayTap(this);
                     stopAndRewind(this);
@@ -1953,10 +1978,22 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                         this.tapTimer = 0;
                         if (isHardLockMonitor(group)) this.togglePlayback();
                     }, true);
+                    }
+                    return;
                 }
+                this.togglePlayback();
                 return;
             }
-            this.togglePlayback();
+
+            if (this.playHeld) {
+                this.playHeld = false;
+                if (this.holdTimer) engine.stopTimer(this.holdTimer);
+                this.holdTimer = 0;
+                if (this.longHoldHandled) {
+                    this.longHoldHandled = false;
+                    return;
+                }
+            }
         },
         togglePlayback: function() {
             if (protectedPlaying()) return;
