@@ -102,6 +102,12 @@
       </option>
     </group>
     <group label="Smart Sync">
+      <option variable="smartSyncEnabledByDefault" label="Enable Smart Sync by default" type="boolean" default="true">
+        <description>
+          Enable Smart Sync automatically when the controller is initialized.
+          When disabled, hold both SYNC buttons for one second to enable it manually.
+        </description>
+      </option>
       <option variable="smartSyncMaxPercent" label="Maximum tempo deviation (%)" type="integer" min="0" max="8" step="1" default="8">
         <description>
           Maximum correction relative to the incoming track's original BPM.
