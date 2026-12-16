@@ -1565,8 +1565,10 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             const group = groups[index];
             if (now() - pressedAt[index] >= 1000) {
                 if (smartSync.enabled) {
-                    pitchRecovery.cancel(group);
-                    engine.setValue(group, "rate", 0);
+                    if (index !== NumarkMixtrackGo.crossFader.activePadDeck) {
+                        pitchRecovery.cancel(group);
+                        engine.setValue(group, "rate", 0);
+                    }
                 } else {
                     const enabled = !groups.every(item => engine.getValue(item, "sync_mode") > 0);
                     setSyncLock(enabled);
