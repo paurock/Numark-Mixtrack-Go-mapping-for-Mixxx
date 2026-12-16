@@ -1703,9 +1703,6 @@ NumarkMixtrackGo.crossFader = new components.Pot({
             if (next >= 0 && this.activePadDeck === next &&
                 engine.getValue(groups[next], "track_loaded") === 1 &&
                 engine.getValue(groups[next], "play") === 0 && decks[next]) {
-                if (NumarkMixtrackGo.smartSync.enabled) {
-                    script.triggerControl(groups[next], "beatsync_phase");
-                }
                 decks[next].playFadeButton.togglePlayback();
             }
         }
@@ -2082,6 +2079,11 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         },
         togglePlayback: function() {
             if (protectedPlaying()) return;
+            if (NumarkMixtrackGo.smartSync.enabled &&
+                engine.getValue(group, "play") === 0 &&
+                NumarkMixtrackGo.crossFader.activePadDeck === deckIndex - 1) {
+                script.triggerControl(group, "beatsync_phase");
+            }
             cancelPendingDeckLoad(engine, this);
             if (vinylTransportEnabled) {
                 const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
