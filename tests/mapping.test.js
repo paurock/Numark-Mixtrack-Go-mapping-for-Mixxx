@@ -36,7 +36,7 @@ for (const [name, crossfader, main, monitor, from, held, to] of [
         m.advance(31000);
         near(m.get(monitor, "rate"), synced, "no recovery before the handoff");
         m.fade(held, to);
-        m.advance(31000);
+        m.advance(33000);
         near(m.get(monitor, "rate"), 0.1, "recovered rate");
         near(m.get(main, "rate"), 0.3, "outgoing deck rate");
     });
@@ -69,6 +69,118 @@ test("phase is not changed when the tempo difference exceeds the limit", () => {
     assert.deepEqual(m.triggers, []);
 });
 
+test("a deck that is already heard is not moved when the other deck starts", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.advance(50);
+    m.triggers.length = 0;
+    m.set(RIGHT, "play", 1);
+    m.advance(1000);
+    assert.deepEqual(m.triggers, []);
+});
+
+test("both decks keep the same tempo until the transition ends", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.1);
+    m.fade(0, 90);
+    const synced = m.get(RIGHT, "rate");
+    m.advance(20000);
+    near(m.get(RIGHT, "rate"), synced, "rate while both decks are audible");
+    m.set(LEFT, "play", 0);
+    m.advance(31000);
+    near(m.get(RIGHT, "rate"), 0.1, "rate after the other deck stopped");
+});
+
+test("leaving the edge holds a running recovery and keeps its target", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.1);
+    m.fade(0, 127);
+    m.advance(12000);
+    m.fade(127, 70);
+    const held = m.get(RIGHT, "rate");
+    m.advance(5000);
+    near(m.get(RIGHT, "rate"), held);
+    m.fade(70, 127);
+    m.advance(33000);
+    near(m.get(RIGHT, "rate"), 0.1);
+});
+
+const stopping = {stopMonitorDeckOnActivation: true, autoPlayOnActiveDeckSwitch: true};
+
+test("the monitor deck stops 2 seconds after the edge is reached", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 126);
+    m.advance(5000);
+    assert.equal(m.get(LEFT, "play"), 1);
+    m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+    m.advance(1900);
+    assert.equal(m.get(LEFT, "play"), 1);
+    m.advance(200);
+    assert.equal(m.get(LEFT, "play"), 0);
+    assert.equal(m.get(RIGHT, "play"), 1);
+});
+
+test("leaving the edge within 2 seconds cancels the stop", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 127);
+    m.advance(1000);
+    m.fade(127, 120);
+    m.advance(5000);
+    assert.equal(m.get(LEFT, "play"), 1);
+});
+
+test("a deck restarted during the delay is not stopped", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 127);
+    m.set(LEFT, "play", 0);
+    m.set(LEFT, "play", 1);
+    m.advance(5000);
+    assert.equal(m.get(LEFT, "play"), 1);
+});
+
+test("after one fast movement the phase is aligned while both decks play", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.triggers.length = 0;
+    m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+    m.advance(1000);
+    const phases = m.triggers.filter(t => t.key === "beatsync_phase");
+    assert.equal(phases.length, 2);
+    assert.ok(phases.every(t => t.group === RIGHT && t.otherPlaying));
+    assert.equal(m.synced("beatsync_tempo").length, 1);
+});
+
+test("with Vinyl Start the phase is aligned after the ramp", () => {
+    const m = createMapping({settings: {...stopping, vinylTransportEnabled: true, vinylTransportSeconds: 1.5}});
+    m.set(LEFT, "play", 1);
+    m.advance(1000);
+    m.triggers.length = 0;
+    m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+    m.advance(1400);
+    const before = m.synced("beatsync_phase").length;
+    m.advance(200);
+    assert.equal(m.get(RIGHT, "scratch2_enable"), 0);
+    assert.equal(m.synced("beatsync_phase").length, before + 1);
+    assert.equal(m.triggers.at(-1).otherPlaying, true);
+});
+
+test("a monitor deck started in the middle of a transition is matched", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.fade(0, 64);
+    m.triggers.length = 0;
+    m.set(RIGHT, "play", 1);
+    assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
+        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"]]);
+});
+
 test("crossing the sync threshold repeatedly keeps the first original rate", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);
@@ -78,7 +190,7 @@ test("crossing the sync threshold repeatedly keeps the first original rate", () 
     m.fade(50, 10);
     m.fade(10, 127);
     assert.equal(m.synced("beatsync_tempo").length, 2);
-    m.advance(31000);
+    m.advance(33000);
     near(m.get(RIGHT, "rate"), 0.1);
 });
 
@@ -113,7 +225,7 @@ test("auto-play deck receives tempo before it starts and phase when it starts", 
     m.fade(0, 127);
     assert.equal(m.get(RIGHT, "play"), 1);
     assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
-        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"]]);
+        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"], [RIGHT, "beatsync_phase"]]);
 });
 
 test("without auto-play a stopped monitor deck is not synced", () => {

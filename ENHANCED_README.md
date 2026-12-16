@@ -93,15 +93,16 @@ All options are in **Mapping Settings**. Reload the mapping after changing them.
 **Smart Sync** (on by default; SYNC LEDs blink):
 
 1. When the crossfader leaves the active deck's side (past 30%, or 70% from the right), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
-2. When that deck becomes active, it returns to the tempo it had before the match over 30 seconds. The decks can drift apart if the mix continues during this time. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
-3. When the active deck starts playing, its beat phase is aligned to the other deck. With Vinyl Start, the alignment happens before the platter reaches full speed, so check the beats by ear.
+2. Both decks keep the same tempo during the transition. The new active deck returns to its previous tempo over 30 seconds, starting when the other deck stops or the crossfader has been at the edge for 2 seconds. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
+3. When the active deck starts playing, its beat phase is aligned to the other deck, and again 0.3 seconds later. With Vinyl Start, it is aligned again when the platter reaches full speed.
+4. A monitor deck started after the crossfader has passed the 30% or 70% point is matched when it starts. This replaces a tempo set by hand.
 
 Smart Sync and Sync Lock are mutually exclusive.
 
 | Option | Default | Behavior |
 | --- | --- | --- |
 | Auto-play when a deck becomes active | Off | Start a loaded, stopped deck at its activation threshold |
-| Stop monitor deck at crossfader edge | Off | Stop the silent deck only at 0% or 100% |
+| Stop monitor deck at crossfader edge | Off | Stop the silent deck 2 seconds after the crossfader reaches 0% or 100%. Leaving the edge earlier cancels the stop |
 | Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the favored playing deck. Protection switches at 15% and 85%. Hold PLAY for 2 s to stop the deck. Shift + jog still seeks |
 | Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |

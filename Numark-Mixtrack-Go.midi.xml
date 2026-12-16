@@ -89,7 +89,8 @@
       <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
         <description>
           Keep the previous deck playing after the active deck changes at the configured threshold.
-          Stop the monitor deck only when the crossfader reaches the corresponding physical edge (0% or 100%).
+          Stop the monitor deck 2 seconds after the crossfader reaches the corresponding physical edge (0% or 100%).
+          Moving the crossfader away from the edge within this time cancels the stop.
         </description>
       </option>
     </group>
@@ -168,7 +169,7 @@
           Maximum BPM difference allowed for automatic synchronization.
           Crossfader crossings are ignored when the difference exceeds this percentage.
           Tempo and beat phase are matched when the crossfader leaves the active deck's side.
-          The synchronized deck returns to its previous tempo within 30 seconds after it becomes active.
+          The synchronized deck returns to its previous tempo within 30 seconds after the transition ends.
         </description>
       </option>
     </group>
