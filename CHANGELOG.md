@@ -13,7 +13,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Optional Auto Next independently available on Deck 1 and Deck 2: detect natural track completion, wait a shared configurable 0–30 seconds (default 3), then advance the active library selection and load/play the next track on the deck that finished; both disabled by default.
 
 - Smart Sync, configurable active-deck thresholds, Auto-play, Hard Active Deck Lock, Vinyl Start/Stop and deck cloning; see the enhanced guide.
-- Automated mapping logic tests (`node --test tests/mapping.test.js`).
+- Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.
 
 ## Fixed
 - Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.
@@ -29,6 +29,8 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Auto Next now accepts boolean, numeric and string forms of enabled mapping settings, and detects end-of-track stops even if Mixxx resets the playhead to the beginning. Adds concise diagnostic console logging.
 
 ## Changed
+- Internal structure: settings are read and validated in one place, decision rules are pure functions, crossfader handling is a list of ordered steps, and each pad mode has its own handler. Controller behavior is unchanged.
+- If the Learning Wizard removes the settings from the XML, every option now uses its XML default.
 - Channel PFL keeps headphone monitoring; accidental eject on Shift + PFL was removed.
 - Loops keep normal beatloop toggle semantics with configurable pad lengths.
 - Documentation links use files from the fork's `enhanced` branch, rather than accidentally mixing upstream files.
