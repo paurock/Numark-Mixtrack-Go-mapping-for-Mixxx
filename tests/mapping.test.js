@@ -1,0 +1,201 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createMapping, LEFT, RIGHT} = require("./harness");
+
+const near = (actual, expected, message) =>
+    assert.ok(Math.abs(actual - expected) < 1e-6, `${message || "value"}: ${actual} != ${expected}`);
+
+for (const [name, crossfader, active, monitor] of [
+    ["left", -1, LEFT, RIGHT],
+    ["right", 1, RIGHT, LEFT],
+]) {
+    test(`Smart Sync aligns phase only when the active ${name} deck starts`, () => {
+        const m = createMapping({crossfader});
+        m.set(monitor, "play", 1);
+        assert.deepEqual(m.synced("beatsync_phase"), []);
+        m.set(active, "play", 1);
+        assert.deepEqual(m.synced("beatsync_phase"), [active]);
+    });
+}
+
+for (const [name, crossfader, main, monitor, from, held, to] of [
+    ["left to right", -1, LEFT, RIGHT, 0, 60, 127],
+    ["right to left", 1, RIGHT, LEFT, 127, 67, 0],
+]) {
+    test(`synced deck recovers its own rate after the handoff, ${name}`, () => {
+        const m = createMapping({crossfader});
+        m.set(main, "play", 1);
+        m.set(monitor, "play", 1);
+        m.set(main, "rate", 0.3);
+        m.set(monitor, "rate", 0.1);
+        m.fade(from, held);
+        assert.deepEqual(m.synced("beatsync_tempo"), [monitor]);
+        const synced = m.get(monitor, "rate");
+        assert.ok(Math.abs(synced - 0.1) > 0.01);
+        m.advance(31000);
+        near(m.get(monitor, "rate"), synced, "no recovery before the handoff");
+        m.fade(held, to);
+        m.advance(31000);
+        near(m.get(monitor, "rate"), 0.1, "recovered rate");
+        near(m.get(main, "rate"), 0.3, "outgoing deck rate");
+    });
+}
+
+for (const [name, crossfader, main, monitor, from, before, after] of [
+    ["left to right", -1, LEFT, RIGHT, 0, 38, 39],
+    ["right to left", 1, RIGHT, LEFT, 127, 89, 88],
+]) {
+    test(`turning the crossfader matches tempo, then phase, ${name}`, () => {
+        const m = createMapping({crossfader});
+        m.set(main, "play", 1);
+        m.set(monitor, "play", 1);
+        m.triggers.length = 0;
+        m.fade(from, before);
+        assert.deepEqual(m.triggers, []);
+        m.fade(before, after);
+        assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
+            [[monitor, "beatsync_tempo"], [monitor, "beatsync_phase"]]);
+    });
+}
+
+test("phase is not changed when the tempo difference exceeds the limit", () => {
+    const m = createMapping();
+    m.set(RIGHT, "bpm", 140);
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.triggers.length = 0;
+    m.fade(0, 127);
+    assert.deepEqual(m.triggers, []);
+});
+
+test("crossing the sync threshold repeatedly keeps the first original rate", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.1);
+    m.fade(0, 50);
+    m.fade(50, 10);
+    m.fade(10, 127);
+    assert.equal(m.synced("beatsync_tempo").length, 2);
+    m.advance(31000);
+    near(m.get(RIGHT, "rate"), 0.1);
+});
+
+test("a manual tempo change cancels the pending recovery", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.fade(0, 50);
+    m.mapping.rightDeck.tempoFader.input(0, 0x09, 80);
+    const manual = m.get(RIGHT, "rate");
+    m.fade(50, 127);
+    m.advance(31000);
+    near(m.get(RIGHT, "rate"), manual);
+});
+
+test("disabling Smart Sync stops a running recovery", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.fade(0, 127);
+    m.advance(5000);
+    m.mapping.smartSync.toggle();
+    const rate = m.get(RIGHT, "rate");
+    m.advance(31000);
+    near(m.get(RIGHT, "rate"), rate);
+});
+
+test("auto-play deck receives tempo before it starts and phase when it starts", () => {
+    const m = createMapping({settings: {autoPlayOnActiveDeckSwitch: true}});
+    m.set(LEFT, "play", 1);
+    m.triggers.length = 0;
+    m.fade(0, 127);
+    assert.equal(m.get(RIGHT, "play"), 1);
+    assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
+        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"]]);
+});
+
+test("without auto-play a stopped monitor deck is not synced", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.fade(0, 127);
+    assert.deepEqual(m.synced("beatsync_tempo"), []);
+});
+
+test("PLAY on the monitor deck acts immediately", () => {
+    const m = createMapping();
+    m.pressPlay(m.mapping.rightDeck);
+    assert.equal(m.get(RIGHT, "play"), 1);
+    m.advance(2000);
+    assert.equal(m.get(RIGHT, "play"), 1);
+    assert.equal(m.get(RIGHT, "volume"), 1);
+});
+
+for (const playing of [0, 1]) {
+    test(`double PLAY stops and rewinds the monitor deck (initial play=${playing})`, () => {
+        const m = createMapping();
+        m.set(RIGHT, "play", playing);
+        m.set(RIGHT, "playposition", 0.5);
+        m.pressPlay(m.mapping.rightDeck);
+        m.advance(150);
+        m.pressPlay(m.mapping.rightDeck);
+        m.advance(3000);
+        assert.equal(m.get(RIGHT, "play"), 0);
+        assert.equal(m.get(RIGHT, "playposition"), 0);
+        assert.equal(m.get(RIGHT, "volume"), 1);
+    });
+}
+
+test("shutdown during a fade restores volume and leaves no timers", () => {
+    const m = createMapping();
+    m.pressPlay(m.mapping.leftDeck);
+    m.advance(300);
+    assert.ok(m.get(LEFT, "volume") < 1);
+    m.mapping.shutdown();
+    assert.equal(m.get(LEFT, "volume"), 1);
+    assert.equal(m.timers.size, 0);
+});
+
+test("track highlight is off by default", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.advance(1000);
+    assert.equal(m.get(LEFT, "track_color"), 0x112233);
+});
+
+test("enabled highlight restores the color and never keeps its own", () => {
+    const m = createMapping({settings: {playingTrackColorHighlight: true}});
+    const play = () => {
+        m.set(LEFT, "play", 1);
+        m.advance(500);
+        assert.equal(m.get(LEFT, "track_color"), 0x800020);
+        m.set(LEFT, "play", 0);
+        m.advance(500);
+    };
+    play();
+    assert.equal(m.get(LEFT, "track_color"), 0x112233);
+    m.set(LEFT, "track_color", 0x800020); // left behind by an unload in the Mixxx GUI
+    play();
+    assert.equal(m.get(LEFT, "track_color"), -1);
+});
+
+for (const reverse of [false, true]) {
+    for (const value of [0, 127]) {
+        test(`PFL cues the silent deck (reverse=${reverse}, fader=${value})`, () => {
+            const m = createMapping({reverse, crossfader: 0});
+            m.mapping.crossFader.input(0, 0x08, value, 0xBF);
+            const rightAudible = (value === 127) !== reverse;
+            assert.equal(m.get(LEFT, "pfl"), rightAudible ? 1 : 0);
+            assert.equal(m.get(RIGHT, "pfl"), rightAudible ? 0 : 1);
+        });
+    }
+}
+
+test("missing settings fall back before they are used", () => {
+    const m = createMapping({settings: {
+        vinylModeDefaultStateOn: undefined, initialLEDSettingDelay: undefined,
+        stripSearchSpeed: undefined, pitchBendSharpness: undefined,
+    }});
+    assert.equal(m.mapping.leftDeck.jogWheel.vinylMode, true);
+});

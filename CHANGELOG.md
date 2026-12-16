@@ -7,12 +7,24 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Library Preview Deck controls from browse encoder: toggle on press, seek ~8% per detent while previewing, and navigate when stopped.
 - Shift + browse encoder: focus toggle and accelerated library navigation.
 - Shift + jog fast track-position scrub (~0.75 seconds per tick).
-- LOAD short press versus 1-second hold, allowing safe eject only when stopped.
+- LOAD short press versus 1-second hold to eject; ejecting a playing hidden deck is optional and off by default.
 - Eight independent sampler slots (left deck pads → Samplers 1–4; right deck pads → Samplers 5–8), with short-press retrigger plus one-shot beat synchronization, hold-to-stop, and Shift + SYNC toggle for continuous synchronization across all eight.
 - Configurable loop pad-size presets including fractional-bar values.
 - Optional Auto Next independently available on Deck 1 and Deck 2: detect natural track completion, wait a shared configurable 0–30 seconds (default 3), then advance the active library selection and load/play the next track on the deck that finished; both disabled by default.
 
+- Smart Sync, configurable active-deck thresholds, Auto-play, Hard Active Deck Lock, Vinyl Start/Stop and deck cloning; see the enhanced guide.
+- Automated mapping logic tests (`node --test tests/mapping.test.js`).
+
 ## Fixed
+- Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.
+- Smart Sync also aligns beat phase when the crossfader leaves the active deck's side, not only when the active deck starts.
+- Pitch recovery returns the synchronized deck to its own previous tempo after it becomes active. It previously had no effect.
+- Smart Sync matches tempo before Auto-play starts the next deck.
+- PLAY on the monitor deck no longer waits 300 ms for a possible double press.
+- Reloading the mapping during a Play/Pause fade restores the channel volume.
+- Automatic PFL follows a reversed crossfader.
+- Fallback values apply when the Learning Wizard removes the settings from the XML.
+- The track color highlight is off by default because it changes library colors, and it no longer keeps its own color as the original.
 - Auto Next skips automatically loading and starting another track when the opposite deck is already playing a loaded track at the end of the configured delay.
 - Auto Next now accepts boolean, numeric and string forms of enabled mapping settings, and detects end-of-track stops even if Mixxx resets the playhead to the beginning. Adds concise diagnostic console logging.
 

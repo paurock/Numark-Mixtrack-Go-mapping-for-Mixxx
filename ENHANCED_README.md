@@ -35,8 +35,13 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Main Play/Pause, either deck | Configurable fade-in before normal playback level and fade-out before pausing (default 1.5 s) |
 | Play/Pause pressed again mid-fade | Reverse fade direction |
 | Shift + jog | Fast seek approximately 0.75 s per tick |
-| LOAD short press | Load selected track when the button is released |
-| LOAD hold ≥1 s | Eject loaded track, only when the deck is stopped |
+| LOAD short press | Load selected track about 0.3 s after the button is released |
+| LOAD double press | Clone the track from the opposite deck |
+| LOAD hold ≥1 s | Eject the loaded track. A playing deck is ejected only if it is on the less favored crossfader side and **Allow Eject Playing Hidden Deck** is enabled |
+| SYNC short press | One-shot Beat Sync |
+| SYNC hold ≥1 s | Toggle Sync Lock on both decks; with Smart Sync enabled, reset the monitor deck's tempo instead |
+| Both SYNC buttons hold ≥1 s | Toggle Smart Sync |
+| Shift + CUE | Return to the track start and set the cue point there; at the start, load the previous library track |
 | Channel headphone/PFL | Standard headphone monitoring; no Shift+PFL eject |
 | Shift + LOAD 1 | Toggle the two Filter/Low knobs between Quick Effect and Low EQ |
 | Shift + LOAD 2 | Toggle jog vinyl mode |
@@ -52,7 +57,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Hotcue | Set or jump to four independent hotcues; Shift + pad clears a hotcue |
 | Loops | Toggle loop lengths selected under **Mapping Settings → Loops** |
 | FX | Pad 1 Echo; Pad 2 Flanger; Pad 3 Reverb; Pad 4 one-beat Beat Roll. These effects are **momentary**: hold to use, release to disable |
-| Sampler | Eight independent sampler slots: left pads 1–4 trigger Samplers 1–4; right pads 1–4 trigger Samplers 5–8. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s stops playback without unloading; Shift + pad does nothing |
+| Sampler | Eight independent sampler slots: left pads 1–4 trigger Samplers 1–4; right pads 1–4 trigger Samplers 5–8. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s or press Shift + pad to stop playback without unloading |
 | Stems | Toggle mute for Drums, Bass, Synths, Vocals (requires a compatible stems track and Mixxx 2.6+) |
 
 FX Pads 1–3 load their default effects when the corresponding effect slot is empty; an effect already loaded in that slot is reused. The Beat Roll pad is not a fourth configurable effect slot.
@@ -79,9 +84,36 @@ For a 4/4 time signature, one bar equals four beats. These are regular beatloop 
 
 Main Cue and Hotcue semantics, independent pad modes per deck, Acapella/Instrumental stem shortcuts, Filter/Low, crossfader/Fade FX, and standard deck synchronization remain available. Shift + FADE FX advances both Quick Effect chain presets.
 
+## Active deck, Smart Sync and transport options
+
+All options are in **Mapping Settings**. Reload the mapping after changing them.
+
+**Active and monitor deck.** The right deck becomes active when the crossfader reaches 60% and the left deck at 40% (both configurable). Between the thresholds the current deck stays active. The other deck is the monitor deck. A deck change clears loops and pad effects on both decks.
+
+**Smart Sync** (on by default; SYNC LEDs blink):
+
+1. When the crossfader leaves the active deck's side (past 30%, or 70% from the right), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
+2. When that deck becomes active, it returns to the tempo it had before the match over 30 seconds. The decks can drift apart if the mix continues during this time. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
+3. When the active deck starts playing, its beat phase is aligned to the other deck. With Vinyl Start, the alignment happens before the platter reaches full speed, so check the beats by ear.
+
+Smart Sync and Sync Lock are mutually exclusive.
+
+| Option | Default | Behavior |
+| --- | --- | --- |
+| Auto-play when a deck becomes active | Off | Start a loaded, stopped deck at its activation threshold |
+| Stop monitor deck at crossfader edge | Off | Stop the silent deck only at 0% or 100% |
+| Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the favored playing deck. Protection switches at 15% and 85%. Hold PLAY for 2 s to stop the deck. Shift + jog still seeks |
+| Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
+| Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |
+| STEMS buttons switch pad mode | Off | Left ACAPEL/INSTRU select Hot Cue/Loops; right ACAPEL/INSTRU select FX/Sampler |
+| Start playback on Hot Cue press | Off | Hot Cue pads also start playback |
+| Use color to highlight the playing track | Off | Temporarily changes the track color **in your library**. The original color is lost if the track is unloaded outside the controller while highlighted, or if Mixxx crashes |
+
+At either crossfader edge, headphone cue (PFL) switches to the silent deck, including when the crossfader is reversed in Mixxx.
+
 ## Optional Auto Next (Decks 1 and 2)
 
-Under **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Auto Next**, enable **Enable Auto Next on Deck 1** and/or **Enable Auto Next on Deck 2** independently. **Both are disabled by default.** **Auto Next Delay (seconds)** is shared by both decks and accepts whole numbers from **0 to 30**; default is **3 seconds**. Changes are read when the mapping starts, so reload/restart the mapping after applying settings. Changes are read when the mapping starts, so reload/restart the mapping after applying settings.
+Under **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Auto Next**, enable **Enable Auto Next on Deck 1** and/or **Enable Auto Next on Deck 2** independently. **Both are disabled by default.** **Auto Next Delay (seconds)** is shared by both decks and accepts whole numbers from **0 to 30**; default is **3 seconds**. Changes are read when the mapping starts, so reload/restart the mapping after applying settings.
 
 When an enabled deck reaches the **actual end** of the file, the mapping waits for the **configured delay**, advances the highlighted selection by one row using `[Playlist],SelectNextTrack`, and sends `[Channel1],LoadSelectedTrackAndPlay` or `[Channel2],LoadSelectedTrackAndPlay` to the deck that finished. The other deck remains untouched. **At the end of the delay, if the opposite deck has a loaded track and is playing, Auto Next skips loading and playback**. Auto DJ is **not** used.
 
@@ -98,6 +130,8 @@ When an enabled deck reaches the **actual end** of the file, the mapping waits f
 - Effect defaults use indexed positions in Mixxx's effect list; upstream reorderings could select a different effect.
 - Stems require compatible track data; standard MP3 files are not automatically separated by this mapping.
 - Confirm behavior on the specific Mixxx version you use. The upstream repository's `alpha` branch contains additional work which has not been merged into `enhanced`.
+
+Mapping logic has automated tests that simulate the Mixxx engine. They need Node.js 18 or later and no packages: `node --test tests/mapping.test.js`. They do not replace testing in Mixxx with the controller.
 
 Suggested regression checklist: each deck's Play/Pause transitions; LOAD click/hold while playing/stopped; PFL; all loop presets; FX press/release; sampler retrigger/hold/Sync; library preview & browse; stems; LED feedback.
 

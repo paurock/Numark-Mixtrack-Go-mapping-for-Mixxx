@@ -56,15 +56,17 @@
       <option variable="monitorDeckDoubleTapRewind" label="Double-tap PLAY to stop and rewind monitor deck" type="boolean" default="true">
         <description>
           Double press PLAY within 300 ms on the monitor deck to stop playback and return to the
-          beginning of the track. Works independently of Hard Active Deck Lock.
+          beginning of the track. The first press acts immediately. Works independently of Hard Active Deck Lock.
         </description>
       </option>
     </group>
     <group label="Playback">
-      <option variable="playingTrackColorHighlight" label="Use color to highlight the playing track" type="boolean" default="true">
+      <option variable="playingTrackColorHighlight" label="Use color to highlight the playing track" type="boolean" default="false">
         <description>
           Temporarily colors the currently audible main-deck track. Any leftover highlight color
           on tracks loaded when this mapping starts is cleared automatically.
+          Warning: this writes to the track color in your library. The original color is lost if
+          the track is unloaded outside the controller while highlighted, or if Mixxx crashes.
         </description>
       </option>
       <option variable="activeDeckLeftThreshold" label="Left deck activation threshold (%)" type="integer" min="0" max="100" step="1" default="40">
@@ -165,6 +167,8 @@
         <description>
           Maximum BPM difference allowed for automatic synchronization.
           Crossfader crossings are ignored when the difference exceeds this percentage.
+          Tempo and beat phase are matched when the crossfader leaves the active deck's side.
+          The synchronized deck returns to its previous tempo within 30 seconds after it becomes active.
         </description>
       </option>
     </group>
