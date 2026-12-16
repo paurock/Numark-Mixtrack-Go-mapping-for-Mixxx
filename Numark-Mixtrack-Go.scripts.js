@@ -664,10 +664,16 @@ const IdentityRequestSysex = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7];
 const ControllerStatusSysex = [0xF0, 0x00, 0x20, 0x7F, 0x03, 0x01, 0xF7];
 
 //settings
-var pitchBendSharpnessSetting = engine.getSetting("pitchBendSharpness");
-var stripSearchSpeedSetting = engine.getSetting("stripSearchSpeed");
-var isVinylModeInitiallyActivated = engine.getSetting("vinylModeDefaultStateOn");
-var initialLEDSettingDelay = engine.getSetting("initialLEDSettingDelay");
+// The Learning Wizard can drop the settings from the XML, so resolve the fallbacks
+// here, before init() and the Deck constructors read the values.
+const settingOrDefault = (name, fallback) => {
+    const value = engine.getSetting(name);
+    return value === undefined || value === null ? fallback : value;
+};
+var pitchBendSharpnessSetting = settingOrDefault("pitchBendSharpness", pitchBendSharpnessSettingTemp);
+var stripSearchSpeedSetting = settingOrDefault("stripSearchSpeed", stripSearchSpeedSettingTemp);
+var isVinylModeInitiallyActivated = settingOrDefault("vinylModeDefaultStateOn", isVinylModeInitiallyActivatedTemp);
+var initialLEDSettingDelay = settingOrDefault("initialLEDSettingDelay", initialLEDSettingDelayTemp);
 var smartSyncEnabledByDefault = engine.getSetting("smartSyncEnabledByDefault") !== false;
 
 // Keep the Fade FX indicator steady in both normal and Shift layers.
@@ -767,7 +773,10 @@ function createMainTrackHighlight(engine, enabled = true, now = Date.now) {
                 const mark = this.marks.get(track);
                 if (mark && mark.applied === target.color) continue;
                 // Preserve the original color for restoration after playback.
-                const original = mark && current === mark.applied ? mark.original : current;
+                // An unmarked track that already has the highlight color kept it after being
+                // unloaded while highlighted. Its real color is unknown, so clear it afterwards.
+                const original = mark && current === mark.applied ? mark.original
+                    : current === mainColor ? -1 : current;
                 this.marks.set(track, {original, applied: target.color});
                 if (current !== target.color) set(target.group, target.color);
             }
@@ -903,25 +912,6 @@ NumarkMixtrackGo.init = function() {
     engine.softTakeover("[QuickEffectRack1_[Channel2]]", "super1", false);
     engine.softTakeover("[EqualizerRack1_[Channel1]_Effect1]", "parameter1", true);
     engine.softTakeover("[EqualizerRack1_[Channel2]_Effect1]", "parameter1", true);
-
-    //TEMP
-    if (typeof pitchBendSharpnessSetting === 'undefined') {
-        console.log("pitchBendSharpnessSetting is undefined");
-        pitchBendSharpnessSetting = pitchBendSharpnessSettingTemp;
-    }
-    if (typeof stripSearchSpeedSetting === 'undefined') {
-        console.log("stripSearchSpeedSetting is undefined");
-        stripSearchSpeedSetting = stripSearchSpeedSettingTemp;
-    }
-    if (typeof isVinylModeInitiallyActivated === 'undefined') {
-        console.log("isVinylModeInitiallyActivated is undefined");
-        isVinylModeInitiallyActivated = isVinylModeInitiallyActivatedTemp;
-    }
-    if (typeof initialLEDSettingDelay === 'undefined') {
-        console.log("initialLEDSettingDelay is undefined");
-        initialLEDSettingDelay = initialLEDSettingDelayTemp;
-    }
-    // TEMP
 };
 
 /**
@@ -1096,6 +1086,8 @@ NumarkMixtrackGo.shutdown = function() {
         deck.playFadeButton.holdTimer = 0;
         deck.playFadeButton.playHeld = false;
         deck.loadButton.stop();
+        // Restore the channel volume if a Play/Pause fade is still running.
+        deck.cancelPlayFade();
         cancelPendingDeckLoad(engine, deck.playFadeButton);
         deck.vinylTransport.cancel();
     });
@@ -1356,11 +1348,15 @@ NumarkMixtrackGo.fadeFx = new components.Button({
 function createPitchRecovery(engine, now = Date.now) {
     const groups = ["[Channel1]", "[Channel2]"];
     const states = [null, null];
+    // Rates to return to once a tempo-synced monitor deck becomes the active deck.
+    const prepared = [null, null];
     const get = (group, key) => engine.getValue(group, key);
     const set = (group, key, value) => engine.setValue(group, key, value);
     const cancel = group => {
         const index = groups.indexOf(group);
-        if (index < 0 || !states[index]) return;
+        if (index < 0) return;
+        prepared[index] = null;
+        if (!states[index]) return;
         engine.stopTimer(states[index].timer);
         states[index] = null;
     };
@@ -1396,6 +1392,17 @@ function createPitchRecovery(engine, now = Date.now) {
                     cancel(group);
                 }
             });
+        },
+        prepare: function(group, originalRate) {
+            const index = groups.indexOf(group);
+            if (index < 0 || !Number.isFinite(originalRate)) return;
+            // Repeated syncs before the handoff must keep the first, unsynced rate.
+            if (prepared[index] === null) prepared[index] = originalRate;
+        },
+        activate: function(group) {
+            const index = groups.indexOf(group);
+            if (index < 0 || prepared[index] === null) return;
+            this.start(group, prepared[index]);
         },
         cancel,
         stop: function() {
@@ -1445,6 +1452,7 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             if (this.timer) engine.stopTimer(this.timer);
             this.timer = 0;
             this.enabled = false;
+            pitchRecovery.stop();
             this.refreshLeds();
         },
         toggle: function() {
@@ -1471,16 +1479,20 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             const main = activeGroup();
             if (!main) return;
             const monitor = groups[main === groups[0] ? 1 : 0];
-            if (get(main, "play") !== 1 || get(monitor, "play") !== 1) return;
+            if (get(main, "play") !== 1) return;
+            // Auto-play starts the monitor deck only at the handoff, after this threshold,
+            // so a loaded, stopped deck has to receive the tempo in advance.
+            if (get(monitor, "play") !== 1 &&
+                !(autoPlayOnActiveDeckSwitch && get(monitor, "track_loaded") === 1)) return;
             const referenceBpm = get(main, "bpm");
             const monitorBpm = get(monitor, "bpm");
             if (![referenceBpm, monitorBpm].every(Number.isFinite) ||
                 referenceBpm <= 0 || monitorBpm <= 0 ||
                 Math.abs(referenceBpm / monitorBpm - 1) > setting()) return;
-            const originalRate = get(main, "rate");
+            const originalRate = get(monitor, "rate");
             if (!Number.isFinite(originalRate)) return;
             trigger(monitor, "beatsync_tempo");
-            pitchRecovery.start(main, originalRate);
+            pitchRecovery.prepare(monitor, originalRate);
         },
         checkCurrentPosition: function() {
             const orientation = activeOrientation();
@@ -1661,6 +1673,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         if (previous !== null && previous !== next) {
             NumarkMixtrackGo.pitchRecovery.cancel(groups[previous]);
         }
+        NumarkMixtrackGo.pitchRecovery.activate(groups[next]);
         if (NumarkMixtrackGo.syncButtons) NumarkMixtrackGo.syncButtons.updateLeader();
         const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
         if (previous !== null) {
@@ -1707,8 +1720,10 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         if (hardActiveDeckLock) [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => { if (deck) deck.enforceHardLock(); });
 
         if (enteredEdge) {
-            engine.setValue("[Channel1]", "pfl", value === 127 ? 1 : 0);
-            engine.setValue("[Channel2]", "pfl", value === 0 ? 1 : 0);
+            // Cue the silent deck: with a reversed crossfader the audible side is swapped.
+            const rightAudible = (value === 127) !== reverse;
+            engine.setValue("[Channel1]", "pfl", rightAudible ? 1 : 0);
+            engine.setValue("[Channel2]", "pfl", rightAudible ? 0 : 1);
             // PFL remains automatic regardless of Smart Sync.
 
             // Stop the monitor deck only after the crossfader reaches the matching
@@ -2053,10 +2068,12 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                         cancelPlayTap(this);
                         stopAndRewind(this);
                     } else {
+                        // Act on the first press immediately; the timer only keeps
+                        // the double-press window open.
                         this.tapTimer = engine.beginTimer(300, () => {
                             this.tapTimer = 0;
-                            if (isHardLockMonitor(group)) this.togglePlayback();
                         }, true);
+                        this.togglePlayback();
                     }
                     return;
                 }
@@ -2156,6 +2173,8 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             });
         }
     });
+
+    this.cancelPlayFade = () => cancelFade(this.playFadeButton);
 
     // pfl status led control
     const pflConnection = engine.makeConnection(group, "pfl", function() {
@@ -2313,7 +2332,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         if (playing !== previousPlayState) {
             previousPlayState = playing;
             if (playing === 1 && NumarkMixtrackGo.smartSync.enabled &&
-                NumarkMixtrackGo.crossFader.activePadDeck === deckIndex - 1) {
+                NumarkMixtrackGo.crossFader.activePadDeck === deckIndex) {
                 script.triggerControl(group, "beatsync_phase");
             }
         }

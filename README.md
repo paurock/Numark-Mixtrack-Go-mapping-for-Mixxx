@@ -99,7 +99,7 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 | Number | Control        | Function |
 | ------ | --------       | -------- |
 | 1      | Browser        | Navigate the library; press to toggle Preview, rotate while previewing to seek; Shift + press changes library focus. See enhanced guide. |
-| 2      | Load           | Short press loads the selected track on release; 1-second hold ejects when playback is stopped. |
+| 2      | Load           | Short press loads the selected track; double press clones the opposite deck; 1-second hold ejects when playback is stopped. |
 | -      | Shift Load1    | Switches the filter/low knobs between controlling the Low EQ and the Filter (or any other) Effect. |
 | -      | Shift Load2    | Toggles the Vinyl mode in the Jogwheel. |
 | 3      | Bluetooth      | There is currently no functionality for this LED in Mixxx. |
@@ -137,11 +137,11 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 |14      | Acapel             | The Acappella button activates an acappella from the loaded track. This is a STEMS button. |
 |15      | Instru             | The Instrumental button activates an instrumental from the loaded track. This is a STEMS button. |
 |16      | Cue                | Sets the cue point or moves to the main cue point and stops. See options at **Preferences** > **Deck** > **Cue mode**. |
-| -      | Shift Cue          | Moves to the main cue point and resumes playing from there. |
-| -      | Shift Cue(2x)      | Loads the previous track on the Library and starts playing it from the main cue point. This action is prevented if **Preferences** > **Deck** > **Loading a track, when a deck is playing** is set to Reject. |
+| -      | Shift Cue          | Returns to the start of the track and sets the cue point there. |
+| -      | Shift Cue (at the track start) | Loads the previous track on the Library. This action is prevented if **Preferences** > **Deck** > **Loading a track, when a deck is playing** is set to Reject. |
 |17      | Sync               | Long Press to activate Sync Lock. Tap to trigger beat sync (syncs tempo and phase). |
 |18      | Play/Pause         | Configurable fade-in when starting and fade-out before pausing (default 1.5 s); uses software channel volume. |
-| -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. Same as Shift + Cue. |
+| -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. |
 
 ```{note}
    Acapel and Instru functions require a STEMS track to be loaded and a MIXXX version 2.6 or higher.
@@ -159,7 +159,7 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 | -          | **Hotcue Mode**    | In Hotcue Mode, a Pad sets a hotcue in the current position of the track. Shift + Pad clears the corresponding hotcue. |
 | -          | **Loops Mode**     | Pads toggle their selected beatloop lengths (1, 2, 4, 8 beats by default). Additional selectable presets are described in the enhanced guide. |
 | -          | **FX Mode**        | Pads 1–3 momentarily enable Echo, Flanger, and Reverb; Pad 4 momentarily enables 1-beat Beat Roll. Release to stop the effect. |
-| -          | **Sampler Mode**   | Samples are loaded manually in Mixxx. Short Pad press retriggers the sample from the beginning and performs one-shot Beat Sync (tempo and phase) without Sync Lock. Holding Pad for 1 second stops the sample without unloading. Shift + Pad does nothing; Left deck pads control Samplers 1–4, right deck pads control Samplers 5–8. Shift + SYNC on either deck toggles continuous synchronization for all eight sampler slots. |
+| -          | **Sampler Mode**   | Samples are loaded manually in Mixxx. Short Pad press retriggers the sample from the beginning and performs one-shot Beat Sync (tempo and phase) without Sync Lock. Holding Pad for 1 second stops the sample without unloading. Shift + Pad also stops the sample. Left deck pads control Samplers 1–4, right deck pads control Samplers 5–8. Shift + SYNC on either deck toggles continuous synchronization for all eight sampler slots. |
 | -          | **STEMS mode**     | In STEMS Mode, pads mute and unmute the components of the loaded STEMS track: Pad1 affects the Drums stem part, Pad2 affects the FX/Bass stem part, Pad3 affects the Synth stem part and Pad4 affects the Voice stem part. |
 
 ```{note}

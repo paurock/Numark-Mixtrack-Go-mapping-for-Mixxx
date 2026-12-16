@@ -1,0 +1,134 @@
+"use strict";
+// Minimal Mixxx engine simulation: controls, connections, timers and a virtual clock.
+// It checks mapping logic only; it does not replace testing in Mixxx with the hardware.
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.join(__dirname, "..");
+const LEFT = "[Channel1]";
+const RIGHT = "[Channel2]";
+
+// Use the defaults declared in the XML, as Mixxx does.
+function xmlDefaults() {
+    const xml = fs.readFileSync(path.join(root, "Numark-Mixtrack-Go.midi.xml"), "utf8");
+    const parse = (type, raw) => type === "boolean" ? raw === "true" : Number(raw);
+    const result = {};
+    for (const [, attributes, body] of xml.matchAll(/<option ([^>]*)>([\s\S]*?)<\/option>/g)) {
+        const attribute = name => (attributes.match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1];
+        const enumDefault = (body.match(/<value [^>]*default="true"[^>]*>([^<]*)</) || [])[1];
+        result[attribute("variable")] = parse(attribute("type"), attribute("default") || enumDefault);
+    }
+    return result;
+}
+
+function createMapping({settings = {}, crossfader = -1, reverse = false, init = true} = {}) {
+    const values = new Map();
+    const connections = [];
+    const timers = new Map();
+    const triggers = [];
+    let nextTimer = 1;
+    let time = 0;
+    const id = (group, key) => `${group},${key}`;
+    const get = (group, key) => values.get(id(group, key)) || 0;
+    const set = (group, key, raw) => {
+        const value = Number(raw);
+        if (Number.isNaN(value)) throw new Error(`NaN written to ${id(group, key)}`);
+        const changed = get(group, key) !== value;
+        values.set(id(group, key), value);
+        if (changed) connections.filter(c => c.group === group && c.key === key).forEach(c => c.trigger());
+    };
+    const options = {...xmlDefaults(), ...settings};
+    const engine = {
+        getSetting: name => options[name],
+        getValue: get, setValue: set, getParameter: get, setParameter: set,
+        beginTimer: (interval, callback, oneShot = false) => {
+            if (!Number.isFinite(interval)) throw new Error("invalid timer interval");
+            const ms = Math.max(20, interval);
+            timers.set(nextTimer, {ms, callback, oneShot, due: time + ms});
+            return nextTimer++;
+        },
+        stopTimer: timer => timers.delete(timer),
+        makeConnection: (group, key, callback) => {
+            const connection = {group, key, trigger: () => callback(get(group, key), group, key)};
+            connections.push(connection);
+            return connection;
+        },
+        softTakeover: () => {}, softTakeoverIgnoreNextValue: () => {},
+        isScratching: () => false, scratchEnable: () => {}, scratchDisable: () => {}, scratchTick: () => {},
+    };
+    const other = group => group === LEFT ? RIGHT : LEFT;
+    const script = {
+        triggerControl: (group, key) => {
+            triggers.push({time, group, key});
+            if (key === "beatsync_tempo") {
+                const ratio = get(other(group), "bpm") / get(group, "file_bpm");
+                set(group, "rate", (ratio - 1) / 0.08);
+                set(group, "bpm", get(other(group), "bpm"));
+            }
+        },
+        toggleControl: (group, key) => set(group, key, get(group, key) ? 0 : 1),
+        absoluteLin: (value, low, high, min, max) => low + (high - low) * (value - min) / (max - min),
+    };
+    const Component = function(config) { Object.assign(this, config); };
+    const components = {
+        Button: Component, Pot: Component, JogWheelBasic: Component,
+        ComponentContainer: function() {}, Deck: function() {},
+    };
+    const context = {
+        engine, script, components,
+        midi: {sendShortMsg: () => {}, sendSysexMsg: () => {}},
+        console: {log: () => {}, warn: () => {}},
+        Date: {now: () => time},
+    };
+    vm.createContext(context);
+    const file = path.join(root, "Numark-Mixtrack-Go.scripts.js");
+    vm.runInContext(fs.readFileSync(file, "utf8"), context, {filename: file});
+
+    set("[Master]", "crossfader", crossfader);
+    set("[Mixer Profile]", "xFaderReverse", reverse ? 1 : 0);
+    [[LEFT, 0, 120], [RIGHT, 2, 123]].forEach(([group, orientation, bpm]) => {
+        Object.entries({
+            orientation, bpm, file_bpm: bpm, volume: 1, track_loaded: 1,
+            duration: 200 + orientation, track_samples: 1000 + orientation, track_color: 0x112233,
+        }).forEach(([key, value]) => set(group, key, value));
+    });
+
+    const mapping = context.NumarkMixtrackGo;
+    const api = {
+        mapping, get, set, triggers, timers,
+        synced: key => triggers.filter(t => t.key === key).map(t => t.group),
+        advance: ms => {
+            const end = time + ms;
+            for (;;) {
+                const next = [...timers].filter(([, t]) => t.due <= end).sort((a, b) => a[1].due - b[1].due)[0];
+                if (!next) break;
+                const [timer, entry] = next;
+                time = entry.due;
+                if (entry.oneShot) timers.delete(timer);
+                else entry.due += entry.ms;
+                entry.callback();
+            }
+            time = end;
+        },
+        fade: (from, to) => {
+            const step = from < to ? 1 : -1;
+            for (let value = from; value !== to + step; value += step) {
+                mapping.crossFader.input(0, 0x08, value, 0xBF);
+                api.advance(20);
+            }
+        },
+        pressPlay: deck => {
+            deck.playFadeButton.input(0, 0, 127, 0x90);
+            deck.playFadeButton.input(0, 0, 0, 0x80);
+        },
+    };
+    if (init) {
+        mapping.init();
+        api.advance(1500);
+        triggers.length = 0;
+    }
+    return api;
+}
+
+module.exports = {createMapping, LEFT, RIGHT};
