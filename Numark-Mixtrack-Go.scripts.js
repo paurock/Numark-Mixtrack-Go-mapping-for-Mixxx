@@ -2020,6 +2020,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         togglePlayback: function() {
             if (protectedPlaying()) return;
             cancelPendingDeckLoad(engine, this);
+            const playing = engine.getValue(group, "play") === 1;
             if (vinylTransportEnabled) {
                 const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
                 if (autoNextDeck) {
@@ -2039,7 +2040,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
             const wasFading = this.fadeDirection !== null;
             const wasFadingOut = this.fadeDirection === "out";
-            const playing = engine.getValue(group, "play") === 1;
 
             if (this.fadeTimer) {
                 engine.stopTimer(this.fadeTimer);
