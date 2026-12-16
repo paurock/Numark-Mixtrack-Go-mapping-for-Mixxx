@@ -1481,7 +1481,7 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             // Recovery is deliberately scoped to the active deck only.
             const originalRate = get(main, "rate");
             if (!Number.isFinite(originalRate)) return;
-            trigger(monitor, "beatsync");
+            trigger(monitor, "beatsync_tempo");
             pitchRecovery.start(main, originalRate);
         },
         checkCurrentPosition: function() {
@@ -1703,6 +1703,9 @@ NumarkMixtrackGo.crossFader = new components.Pot({
             if (next >= 0 && this.activePadDeck === next &&
                 engine.getValue(groups[next], "track_loaded") === 1 &&
                 engine.getValue(groups[next], "play") === 0 && decks[next]) {
+                if (NumarkMixtrackGo.smartSync.enabled) {
+                    script.triggerControl(groups[next], "beatsync_phase");
+                }
                 decks[next].playFadeButton.togglePlayback();
             }
         }
