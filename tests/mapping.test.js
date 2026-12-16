@@ -165,6 +165,60 @@ test("with Sync Lock the stopped deck does not change the shared tempo", () => {
     near(m.get(LEFT, "rate"), 0.3);
 });
 
+const moveTempo = (m, deck, value) => {
+    m.mapping[deck].tempoFader.input(0, 0x09, value);
+    m.mapping[deck].tempoFader.input(0, 0x29, 0);
+};
+
+test("hard lock ignores the tempo fader on the active deck, not on the monitor deck", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    m.set(LEFT, "play", 1);
+    moveTempo(m, "leftDeck", 100);
+    assert.equal(m.get(LEFT, "rate"), 0);
+    moveTempo(m, "rightDeck", 100);
+    assert.notEqual(m.get(RIGHT, "rate"), 0);
+    m.set(LEFT, "play", 0);
+    moveTempo(m, "leftDeck", 100);
+    assert.notEqual(m.get(LEFT, "rate"), 0);
+});
+
+for (const autoPlay of [false, true]) {
+    test(`hard lock keeps the synced tempo through the whole transition (auto-play=${autoPlay})`, () => {
+        const m = createMapping({settings: {hardActiveDeckLock: true, autoPlayOnActiveDeckSwitch: autoPlay}});
+        m.set(LEFT, "play", 1);
+        if (!autoPlay) m.set(RIGHT, "play", 1);
+        moveTempo(m, "rightDeck", 100);
+        m.fade(0, 45);
+        const synced = m.get(RIGHT, "rate");
+        for (const [from, to] of [[45, 60], [60, 85], [85, 120]]) {
+            moveTempo(m, "rightDeck", 20);
+            moveTempo(m, "leftDeck", 20);
+            near(m.get(RIGHT, "rate"), synced);
+            assert.equal(m.get(LEFT, "rate"), 0);
+            m.fade(from, to);
+        }
+        near(m.get(RIGHT, "rate"), synced);
+    });
+}
+
+test("returning to the edge unlocks the monitor deck's tempo fader", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.fade(0, 45);
+    m.fade(45, 0);
+    const synced = m.get(RIGHT, "rate");
+    moveTempo(m, "rightDeck", 20);
+    assert.notEqual(m.get(RIGHT, "rate"), synced);
+});
+
+test("without hard lock the tempo fader controls the active deck", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    moveTempo(m, "leftDeck", 100);
+    assert.notEqual(m.get(LEFT, "rate"), 0);
+});
+
 const pressSync = (m, group, {times = 1, hold = 50, gap = 150} = {}) => {
     const channel = group === LEFT ? 0 : 1;
     for (let i = 0; i < times; i++) {

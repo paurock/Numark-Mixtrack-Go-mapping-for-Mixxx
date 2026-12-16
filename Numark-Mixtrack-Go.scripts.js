@@ -1213,6 +1213,11 @@ function createPitchRecovery(engine, now = Date.now) {
             if (index < 0 || rate === null) return;
             this.start(group, rate);
         },
+        /**
+         * @param {DeckGroup} group
+         * @returns {boolean} The deck was tempo-synced and waits for the handoff.
+         */
+        isPrepared: group => prepared[groups.indexOf(group)] !== null,
         // Keep the tempo steady while both decks are audible; activate() continues later.
         hold: function(group) {
             const index = groups.indexOf(group);
@@ -1385,6 +1390,14 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
         },
         checkCurrentPosition: function() {
             if (hasLeftSide(activeOrientation(), effectivePosition(this.position))) this.sync();
+        },
+        /**
+         * @param {number} index
+         * @returns {boolean} This deck was matched for a transition that is still in progress.
+         */
+        controlsTempo: function(index) {
+            return this.enabled && pitchRecovery.isPrepared(groups[index]) &&
+                hasLeftSide(activeOrientation(), effectivePosition(this.position));
         },
         /** @param {number} index Deck that has just started */
         deckStarted: function(index) {
@@ -2347,6 +2360,11 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     };
 
     // had to implement this because the midi learning tool's reverse wasn't working
+    // Hard lock protects the active deck and the deck that Smart Sync matched for a transition.
+    const isTempoFaderLocked = () => settings.hardActiveDeckLock && (
+        protectedPlaying() ||
+        (NumarkMixtrackGo.crossFader.activePadDeck === deckIndex && engine.getValue(group, "play") === 1) ||
+        NumarkMixtrackGo.smartSync.controlsTempo(deckIndex));
     this.tempoFader = new components.Pot({
         msb: 0,
         lsb: 0,
@@ -2358,6 +2376,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 this.lsb = value;
             }
 
+            if (isTempoFaderLocked()) return;
             NumarkMixtrackGo.pitchRecovery.cancel(group);
             engine.setValue(group, "rate", tempoFaderRate(this.msb, this.lsb));
         }
