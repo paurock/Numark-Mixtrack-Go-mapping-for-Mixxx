@@ -1404,28 +1404,13 @@ function createPitchRecovery(engine, now = Date.now) {
     };
 }
 
-function createSmartSync(engine, led, trigger, pitchRecovery) {
+function createSmartSync(engine, led) {
     const groups = ["[Channel1]", "[Channel2]"];
     const get = (group, key) => engine.getValue(group, key);
     const set = (group, key, value) => engine.setValue(group, key, value);
-    const setting = () => {
-        const value = Number(engine.getSetting("smartSyncMaxPercent"));
-        return Number.isFinite(value) ? Math.max(0, Math.min(8, value)) / 100 : 0.08;
-    };
-    const activeGroup = () => {
-        const index = NumarkMixtrackGo.crossFader.activePadDeck;
-        return index === 0 || index === 1 ? groups[index] : null;
-    };
-    const activeOrientation = () => {
-        const group = activeGroup();
-        return group ? get(group, "orientation") : null;
-    };
-    const effectivePosition = value =>
-        (value / 127 * 2 - 1) * (get("[Mixer Profile]", "xFaderReverse") === 1 ? -1 : 1);
     return {
         enabled: false,
         timer: 0,
-        position: null,
         blink: true,
         refreshLed: function(index) {
             const group = groups[index];
@@ -1457,55 +1442,15 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
                 if (get(group, "sync_mode") > 0) set(group, "sync_mode", 0);
             });
             this.enabled = true;
-            if (this.position === null) {
-                this.position = Math.round((get("[Master]", "crossfader") + 1) * 127 / 2);
-            }
             this.blink = true;
             this.refreshLeds();
             this.timer = engine.beginTimer(250, () => {
                 this.blink = get("[App]", "indicator_500ms") !== 0;
                 this.refreshLeds();
             });
-            this.checkCurrentPosition();
-        },
-        sync: function() {
-            const main = activeGroup();
-            if (!main) return;
-            const monitor = groups[main === groups[0] ? 1 : 0];
-            const referenceBpm = get(main, "bpm");
-            const monitorBpm = get(monitor, "bpm");
-            if (![referenceBpm, monitorBpm].every(Number.isFinite) ||
-                referenceBpm <= 0 || monitorBpm <= 0 ||
-                Math.abs(referenceBpm / monitorBpm - 1) > setting()) return;
-
-            // Recovery is deliberately scoped to the active deck only.
-            const originalRate = get(main, "rate");
-            if (!Number.isFinite(originalRate)) return;
-            trigger(monitor, "beatsync_tempo");
-            pitchRecovery.start(main, originalRate);
-        },
-        checkCurrentPosition: function() {
-            const orientation = activeOrientation();
-            if (orientation !== 0 && orientation !== 2) return;
-            const effective = effectivePosition(this.position);
-            if ((orientation === 0 && effective > -0.4) ||
-                (orientation === 2 && effective < 0.4)) this.sync();
-        },
-        setPosition: function(value, activeDeck = NumarkMixtrackGo.crossFader.activePadDeck) {
-            const previous = this.position;
-            this.position = value;
-            if (!this.enabled || previous === null || previous === value ||
-                (activeDeck !== 0 && activeDeck !== 1)) return;
-            const group = groups[activeDeck];
-            const orientation = get(group, "orientation");
-            const before = effectivePosition(previous);
-            const current = effectivePosition(value);
-            if ((orientation === 0 && before <= -0.4 && current > -0.4) ||
-                (orientation === 2 && before >= 0.4 && current < 0.4)) this.sync();
         }
     };
 }
-
 function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date.now) {
     const groups = ["[Channel1]", "[Channel2]"];
     const down = [false, false];
@@ -1582,11 +1527,7 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
 }
 
 NumarkMixtrackGo.pitchRecovery = createPitchRecovery(engine);
-NumarkMixtrackGo.smartSync = createSmartSync(
-    engine, NumarkMixtrackGo.led,
-    (group, control) => script.triggerControl(group, control),
-    NumarkMixtrackGo.pitchRecovery
-);
+NumarkMixtrackGo.smartSync = createSmartSync(engine, NumarkMixtrackGo.led);
 NumarkMixtrackGo.syncButtons = createSyncButtons(
     engine,
     (group, control) => script.triggerControl(group, control),
@@ -1684,7 +1625,6 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         const previousEffective = previousPosition * (reverse ? -1 : 1);
         engine.setValue("[Master]", "crossfader", position);
 
-        NumarkMixtrackGo.smartSync.setPosition(value, this.activePadDeck);
         this.updateActivePadDeck(position, false);
 
         // Start playback later than the active-deck/Smart Sync handoff:
@@ -2079,11 +2019,6 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         },
         togglePlayback: function() {
             if (protectedPlaying()) return;
-            if (NumarkMixtrackGo.smartSync.enabled &&
-                engine.getValue(group, "play") === 0 &&
-                NumarkMixtrackGo.crossFader.activePadDeck === deckIndex - 1) {
-                script.triggerControl(group, "beatsync_phase");
-            }
             cancelPendingDeckLoad(engine, this);
             if (vinylTransportEnabled) {
                 const autoNextDeck = NumarkMixtrackGo.autoNext.decks[deckNumber];
@@ -2094,6 +2029,11 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                         : engine.getValue(group, "play") === 1;
                 }
                 vinylTransport.toggle();
+                if (NumarkMixtrackGo.smartSync.enabled &&
+                    !playing && engine.getValue(group, "play") === 1 &&
+                    NumarkMixtrackGo.crossFader.activePadDeck === deckIndex - 1) {
+                    script.triggerControl(group, "beatsync_phase");
+                }
                 return;
             }
 
@@ -2126,6 +2066,10 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             if (fadeIn && !playing) {
                 engine.setValue(group, "volume", 0);
                 engine.setValue(group, "play", 1);
+                if (NumarkMixtrackGo.smartSync.enabled &&
+                    NumarkMixtrackGo.crossFader.activePadDeck === deckIndex - 1) {
+                    script.triggerControl(group, "beatsync_phase");
+                }
             }
 
             if (this.fadeDurationMs === 0) {
