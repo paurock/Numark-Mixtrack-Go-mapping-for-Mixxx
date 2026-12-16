@@ -69,6 +69,7 @@ const SETTING_PARSERS = {
     activeDeckRightThreshold: numberSetting(60, 0, 100),
     autoPlayOnActiveDeckSwitch: booleanSetting(false),
     stopMonitorDeckOnActivation: booleanSetting(false),
+    monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
     hotcueStartsPlayback: booleanSetting(false),
     loopPadSizesPreset: numberSetting(0, 0, 6),
@@ -149,6 +150,15 @@ function crossedActivationSide(before, after, boundaries) {
     return null;
 }
 
+// With hard lock, holding PLAY this long stops the active deck.
+const PLAY_HOLD_STOP_MS = 1000;
+
+// Presses of one SYNC button closer together than this count as one series.
+const SYNC_SERIES_MS = 500;
+const SYNC_RESET_PRESSES = 3;
+// Align the phase again when a started deck has been running for a moment.
+const PHASE_CONFIRM_MS = 300;
+
 // Smart Sync matches the tempo after the crossfader leaves this part of the active side.
 const SMART_SYNC_POSITION = 0.4;
 
@@ -189,18 +199,6 @@ const smoothstep = progress => progress * progress * (3 - 2 * progress);
 const tempoFaderRate = (msb, lsb) => (((msb << 7) | lsb) - 8192) / 8191 * -1;
 
 /**
- * Hard lock uses its own hysteresis, independent of the Hot Cue reset at endpoints.
- * @param {number | null} previous
- * @param {number} position
- * @returns {number}
- */
-function hardLockFavoredSide(previous, position) {
-    if (position <= -0.7) return 0;
-    if (position >= 0.7) return 2;
-    return previous === null ? (position > 0 ? 2 : 0) : previous;
-}
-
-/**
  * Only the vocals are audible. Order: drums, bass, synths, vocals.
  * @param {boolean[]} muted
  * @returns {boolean}
@@ -232,6 +230,22 @@ const effectiveCrossfader = () =>
  */
 const deckIndexForSide = side =>
     DECK_GROUPS.findIndex(group => engine.getValue(group, "orientation") === side);
+/**
+ * The only definition of the active deck: the one selected by the activation thresholds.
+ * Before the crossfader first reaches a threshold, the side it leans to decides.
+ * @returns {number} Deck index, or -1 when no deck is assigned to the side.
+ */
+const activeDeckIndex = () => {
+    const active = NumarkMixtrackGo.crossFader.activePadDeck;
+    return active !== null ? active : deckIndexForSide(effectiveCrossfader() > 0 ? 2 : 0);
+};
+/**
+ * A deck without a crossfader side is always audible, so it is never a monitor deck.
+ * @param {DeckGroup} group
+ * @returns {boolean}
+ */
+const isMonitorDeck = group =>
+    engine.getValue(group, "orientation") !== 1 && DECK_GROUPS[activeDeckIndex()] !== group;
 /** @returns {any[]} Both decks; a deck is undefined until init() creates it. */
 const getDecks = () => [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
 
@@ -526,8 +540,8 @@ function createMainTrackHighlight(engine, enabled = true, now = Date.now) {
                 const side = get(group, "orientation");
                 return !(side === 0 && position >= 1 || side === 2 && position <= -1);
             });
-            const preferredSide = position > 0 ? 2 : 0;
-            const main = candidates.find(g => get(g, "orientation") === preferredSide) || candidates[0];
+            const active = groups[activeDeckIndex()];
+            const main = candidates.find(group => group === active) || candidates[0];
             const desired = new Map();
             // Only the track playing in MAIN receives a temporary color.
             // A cloned track still has just one color in the library.
@@ -565,9 +579,10 @@ NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine, settings.
  * @param {MixxxEngine} engine
  * @param {DeckGroup} group
  * @param {number} durationMs
+ * @param {() => void} onStarted Called when the deck has reached its normal speed.
  * @param {() => number} now
  */
-function createVinylTransport(engine, group, durationMs, now = Date.now) {
+function createVinylTransport(engine, group, durationMs, onStarted, now = Date.now) {
     const get = control => engine.getValue(group, control);
     const set = (control, value) => engine.setValue(group, control, value);
     const normalRate = () => {
@@ -622,7 +637,10 @@ function createVinylTransport(engine, group, durationMs, now = Date.now) {
                 const target = starting ? normalRate() : 0;
                 this.speed = from + (target - from) * progress;
                 set("scratch2", this.speed);
-                if (progress === 1) this.cancel(!starting);
+                if (progress === 1) {
+                    this.cancel(!starting);
+                    if (starting) onStarted();
+                }
             });
         }
     };
@@ -641,7 +659,6 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0, 1);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
     NumarkMixtrackGo.crossFader.activePadDeck = null;
-    NumarkMixtrackGo.crossFader.hardLockSide = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     // Initialize sampler volume by normalized knob position.
     for (let i = 1; i <= 8; i++) {
@@ -840,6 +857,7 @@ NumarkMixtrackGo.shutdown = function() {
     if (isFadeFxOn) resetFadeFxFilters();
     NumarkMixtrackGo.smartSync.stop();
     NumarkMixtrackGo.syncButtons.stop();
+    NumarkMixtrackGo.handoff.cancel();
     NumarkMixtrackGo.pitchRecovery.stop();
     [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck].forEach(deck => {
         if (!deck) return;
@@ -852,6 +870,7 @@ NumarkMixtrackGo.shutdown = function() {
         deck.loadButton.stop();
         // Restore the channel volume if a Play/Pause fade is still running.
         deck.cancelPlayFade();
+        deck.cancelPhaseConfirm();
         cancelPendingDeckLoad(engine, deck.playFadeButton);
         deck.vinylTransport.cancel();
     });
@@ -1196,14 +1215,95 @@ function createPitchRecovery(engine, now = Date.now) {
         },
         activate: function(group) {
             const index = groups.indexOf(group);
-            const rate = prepared[index];
-            if (index < 0 || rate === null) return;
+            if (index < 0) return;
+            let rate = prepared[index];
+            if (settings.hardActiveDeckLock) {
+                // The locked deck always returns to the original tempo of its track, whether it was
+                // changed by sync or by hand. With Sync Lock, the tempo belongs to both decks.
+                if (states[index] || get(group, "sync_mode") > 0) return;
+                rate = 0;
+            }
+            if (rate === null) return;
             this.start(group, rate);
+        },
+        // Keep the tempo steady while both decks are audible; activate() continues later.
+        hold: function(group) {
+            const index = groups.indexOf(group);
+            const state = index < 0 ? null : states[index];
+            if (!state) return;
+            cancel(group);
+            prepared[index] = state.targetRate;
         },
         cancel,
         stop: function() {
             groups.forEach(cancel);
         }
+    };
+}
+
+/**
+ * Return a deck to the original tempo of its track.
+ * @param {MixxxEngine} engine
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ * @param {DeckGroup} group
+ */
+function resetDeckTempo(engine, pitchRecovery, group) {
+    // With Sync Lock, this change would also move the tempo of the other deck.
+    if (engine.getValue(group, "sync_mode") > 0) return;
+    pitchRecovery.cancel(group);
+    engine.setValue(group, "rate", 0);
+}
+
+/**
+ * Finish a handoff after the crossfader has rested at an edge. Until then both decks play at
+ * the same tempo, because Mixxx cannot match the phase to a stopped deck. Then the silent deck
+ * stops at its original tempo and the active deck returns to its own tempo.
+ * @param {MixxxEngine} engine
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ * @param {(deckIndex: number) => void} stopDeck
+ * @param {number} delayMs
+ */
+function createHandoff(engine, pitchRecovery, stopDeck, delayMs) {
+    let timer = 0;
+    /** @type {number | null} Deck that was playing when the edge was reached */
+    let deckToStop = null;
+    const cancel = () => {
+        if (timer) engine.stopTimer(timer);
+        timer = 0;
+        deckToStop = null;
+    };
+    return {
+        cancel,
+        /** @param {number} activeIndex */
+        edgeReached: function(activeIndex) {
+            cancel();
+            const monitorIndex = 1 - activeIndex;
+            if (settings.stopMonitorDeckOnActivation &&
+                engine.getValue(DECK_GROUPS[monitorIndex], "play") === 1) deckToStop = monitorIndex;
+            const finish = () => {
+                timer = 0;
+                const index = deckToStop;
+                deckToStop = null;
+                if (index !== null) {
+                    stopDeck(index);
+                    resetDeckTempo(engine, pitchRecovery, DECK_GROUPS[index]);
+                }
+                pitchRecovery.activate(DECK_GROUPS[activeIndex]);
+            };
+            if (delayMs === 0) finish();
+            else timer = engine.beginTimer(delayMs, finish, true);
+        },
+        /**
+         * @param {number} deckIndex
+         * @param {number | null} activeIndex
+         */
+        deckStopped: function(deckIndex, activeIndex) {
+            // If this deck is started again before the delay ends, do not stop it.
+            if (deckToStop === deckIndex) deckToStop = null;
+            if (activeIndex !== null && activeIndex !== deckIndex) {
+                pitchRecovery.activate(DECK_GROUPS[activeIndex]);
+            }
+        },
     };
 }
 
@@ -1289,6 +1389,7 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             if (!isTempoCompatible(referenceBpm, monitorBpm, settings.smartSyncMaxPercent)) return;
             const originalRate = get(monitor, "rate");
             if (!Number.isFinite(originalRate)) return;
+            pitchRecovery.hold(main);
             trigger(monitor, "beatsync_tempo");
             // Align beats while the monitor deck is still quiet. Mixxx ignores phase requests
             // for a stopped deck; with Auto-play its phase is aligned when it starts.
@@ -1297,6 +1398,22 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
         },
         checkCurrentPosition: function() {
             if (hasLeftSide(activeOrientation(), effectivePosition(this.position))) this.sync();
+        },
+        /** @param {number} index Deck that has just started */
+        deckStarted: function(index) {
+            if (!this.enabled) return;
+            if (NumarkMixtrackGo.crossFader.activePadDeck === index) trigger(groups[index], "beatsync_phase");
+            // A monitor deck started in the middle of a transition missed the threshold.
+            else this.checkCurrentPosition();
+        },
+        /** @param {number} index Started deck that now runs at its normal speed */
+        confirmPhase: function(index) {
+            if (!this.enabled || !groups.every(group => get(group, "play") === 1) ||
+                engine.isScratching(index + 1)) return;
+            if (NumarkMixtrackGo.crossFader.activePadDeck === index ||
+                hasLeftSide(activeOrientation(), effectivePosition(this.position))) {
+                trigger(groups[index], "beatsync_phase");
+            }
         },
         setPosition: function(value, activeDeck = NumarkMixtrackGo.crossFader.activePadDeck) {
             const previous = this.position;
@@ -1312,6 +1429,7 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
 }
 /**
  * SYNC buttons: press for Beat Sync, hold one for Sync Lock, hold both for Smart Sync.
+ * With Smart Sync, three quick presses on the monitor deck reset its tempo.
  * @param {MixxxEngine} engine
  * @param {(group: string, control: string) => void} trigger
  * @param {ReturnType<typeof createSmartSync>} smartSync
@@ -1322,6 +1440,8 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
     const groups = DECK_GROUPS;
     const down = [false, false];
     const pressedAt = [0, 0];
+    const releasedAt = [0, 0];
+    const pressCount = [0, 0];
     let chord = false;
     let holdTimer = 0;
     const setSyncLock = enabled => {
@@ -1359,8 +1479,10 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             down[index] = pressed;
             if (pressed) {
                 pressedAt[index] = now();
+                if (now() - releasedAt[index] > SYNC_SERIES_MS) pressCount[index] = 0;
                 if (down.every(Boolean) && !chord) {
                     chord = true;
+                    pressCount.fill(0);
                     holdTimer = engine.beginTimer(1000, () => {
                         holdTimer = 0;
                         if (down.every(Boolean)) smartSync.toggle();
@@ -1376,19 +1498,24 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             }
             const group = groups[index];
             if (now() - pressedAt[index] >= 1000) {
-                if (smartSync.enabled) {
-                    if (index !== NumarkMixtrackGo.crossFader.activePadDeck) {
-                        pitchRecovery.cancel(group);
-                        engine.setValue(group, "rate", 0);
-                    }
-                } else {
-                    const enabled = !groups.every(item => engine.getValue(item, "sync_mode") > 0);
-                    setSyncLock(enabled);
+                pressCount[index] = 0;
+                // Smart Sync and Sync Lock are mutually exclusive.
+                if (!smartSync.enabled) {
+                    setSyncLock(!groups.every(item => engine.getValue(item, "sync_mode") > 0));
                 }
-            } else {
-                pitchRecovery.cancel(group);
-                trigger(group, "beatsync");
+                return;
             }
+            releasedAt[index] = now();
+            pressCount[index]++;
+            if (pressCount[index] >= SYNC_RESET_PRESSES) {
+                pressCount[index] = 0;
+                if (smartSync.enabled && index !== NumarkMixtrackGo.crossFader.activePadDeck) {
+                    resetDeckTempo(engine, pitchRecovery, group);
+                    return;
+                }
+            }
+            pitchRecovery.cancel(group);
+            trigger(group, "beatsync");
         }
     };
 }
@@ -1396,9 +1523,18 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
 NumarkMixtrackGo.pitchRecovery = createPitchRecovery(engine);
 NumarkMixtrackGo.smartSync = createSmartSync(
     engine, NumarkMixtrackGo.led,
-    (group, control) => script.triggerControl(group, control),
+    // script.triggerControl keeps the control at 1 for 200 ms, and Mixxx ignores
+    // another trigger during that time. Reset it at once so no request is lost.
+    (group, control) => {
+        engine.setValue(group, control, 1);
+        engine.setValue(group, control, 0);
+    },
     NumarkMixtrackGo.pitchRecovery
 );
+NumarkMixtrackGo.handoff = createHandoff(engine, NumarkMixtrackGo.pitchRecovery, index => {
+    const deck = getDecks()[index];
+    if (deck) deck.stopForMonitor();
+}, settings.monitorStopDelaySeconds * 1000);
 NumarkMixtrackGo.syncButtons = createSyncButtons(
     engine,
     (group, control) => script.triggerControl(group, control),
@@ -1407,32 +1543,14 @@ NumarkMixtrackGo.syncButtons = createSyncButtons(
 );
 
 /**
- * Check whether a deck is on the less favored side. Updates the hysteresis state.
- * @param {DeckGroup} group
- * @returns {boolean}
- */
-function isHardLockMonitor(group) {
-    const position = effectiveCrossfader();
-    const side = engine.getValue(group, "orientation");
-    const fader = NumarkMixtrackGo.crossFader;
-    fader.hardLockSide = hardLockFavoredSide(fader.hardLockSide, position);
-    return (side === 0 || side === 2) && side !== fader.hardLockSide;
-}
-
-/**
  * Resolve the main deck without changing transport or the opposite pad bank.
  * @returns {number} Deck index
  */
 function modeKeyTargetDeck() {
-    const groups = DECK_GROUPS;
-    const position = effectiveCrossfader();
-    const playing = groups.map(group => engine.getValue(group, "track_loaded") === 1 &&
+    const playing = DECK_GROUPS.map(group => engine.getValue(group, "track_loaded") === 1 &&
         engine.getValue(group, "play") === 1);
-    const preferred = deckIndexForSide(position > 0 ? 2 : 0);
     if (playing[0] !== playing[1]) return playing[0] ? 0 : 1;
-    if (position === 0 && NumarkMixtrackGo.crossFader.activePadDeck !== null)
-        return NumarkMixtrackGo.crossFader.activePadDeck;
-    return preferred < 0 ? 0 : preferred;
+    return Math.max(0, activeDeckIndex());
 }
 
 function selectModeKey(mode) {
@@ -1508,11 +1626,10 @@ const crossfaderPipeline = [
         engine.setValue("[Channel1]", "pfl", rightAudible ? 1 : 0);
         engine.setValue("[Channel2]", "pfl", rightAudible ? 0 : 1);
     },
-    function stopMonitorDeck(move) {
+    function finishHandoff(move) {
         const active = NumarkMixtrackGo.crossFader.activePadDeck;
-        if (!move.enteredEdge || !settings.stopMonitorDeckOnActivation || active === null) return;
-        const monitor = getDecks()[1 - active];
-        if (monitor) monitor.stopForMonitor();
+        if (move.value !== 0 && move.value !== MIDI_MAX) NumarkMixtrackGo.handoff.cancel();
+        else if (move.enteredEdge && active !== null) NumarkMixtrackGo.handoff.edgeReached(active);
     },
     function applyFadeFx(move) {
         // Ignore duplicate MIDI reports: a stationary crossfader must not erase
@@ -1531,8 +1648,6 @@ NumarkMixtrackGo.crossFader = new components.Pot({
     lastPosition: null,
     /** @type {number | null} */
     activePadDeck: null,
-    /** @type {number | null} */
-    hardLockSide: null,
     /** @param {number} position Mixxx crossfader position, -1 to 1 */
     updateActivePadDeck: function(position) {
         const previous = this.activePadDeck;
@@ -1545,7 +1660,10 @@ NumarkMixtrackGo.crossFader = new components.Pot({
 
         this.activePadDeck = next;
         if (previous !== null) NumarkMixtrackGo.pitchRecovery.cancel(DECK_GROUPS[previous]);
-        NumarkMixtrackGo.pitchRecovery.activate(DECK_GROUPS[next]);
+        // While the previous deck is playing, both must keep the same tempo.
+        if (previous !== null && engine.getValue(DECK_GROUPS[previous], "play") !== 1) {
+            NumarkMixtrackGo.pitchRecovery.activate(DECK_GROUPS[next]);
+        }
         NumarkMixtrackGo.syncButtons.updateLeader();
         const decks = getDecks();
         if (previous !== null) {
@@ -1618,7 +1736,7 @@ function loadSelectedForDeck(engine, trigger, group, fadeButton, autoNextDeck,
     cancelPendingDeckLoad(engine, fadeButton);
     const other = group === "[Channel1]" ? "[Channel2]" : "[Channel1]";
     const isHidden = () => {
-        if (settings.hardActiveDeckLock) return isHardLockMonitor(group);
+        if (!isMonitorDeck(group)) return false;
         const effective = effectiveCrossfader();
         // 10% of the distance from the center to either edge.
         // This is a LOAD gesture policy, not a guarantee of acoustic silence.
@@ -1788,9 +1906,12 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     this.modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     let isStemsTrackLoaded = false;
 
-    const vinylTransport = createVinylTransport(engine, group, settings.vinylTransportSeconds * 1000);
+    // Only a deck that joins a playing deck may be moved; the deck already heard must not jump.
+    let startedIntoMix = false;
+    const vinylTransport = createVinylTransport(engine, group, settings.vinylTransportSeconds * 1000,
+        () => { if (startedIntoMix) NumarkMixtrackGo.smartSync.confirmPhase(deckIndex); });
     this.vinylTransport = vinylTransport;
-    const protectedPlaying = () => settings.hardActiveDeckLock && !isHardLockMonitor(group) &&
+    const protectedPlaying = () => settings.hardActiveDeckLock && !isMonitorDeck(group) &&
         engine.getValue(group, "play") === 1;
     const cancelPlayTap = button => {
         if (button.tapTimer) engine.stopTimer(button.tapTimer);
@@ -1814,12 +1935,12 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         engine.setValue(group, "play", 0);
     };
     const stopAndRewind = button => {
-        if (!isHardLockMonitor(group) || engine.getValue(group, "track_loaded") !== 1) return;
+        if (!isMonitorDeck(group) || engine.getValue(group, "track_loaded") !== 1) return;
         stopTransport(button);
         engine.setValue(group, "playposition", 0);
     };
     this.enforceHardLock = () => {
-        if (!settings.hardActiveDeckLock || isHardLockMonitor(group)) return;
+        if (!settings.hardActiveDeckLock || isMonitorDeck(group)) return;
         const button = this.playFadeButton;
         cancelPlayTap(button);
         if (engine.isScratching(deckNumber)) engine.scratchDisable(deckNumber, false);
@@ -1866,7 +1987,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 this.longHoldHandled = false;
 
                 if (protectedPlaying()) {
-                    this.holdTimer = engine.beginTimer(2000, () => {
+                    this.holdTimer = engine.beginTimer(PLAY_HOLD_STOP_MS, () => {
                         this.holdTimer = 0;
                         if (!this.playHeld || !protectedPlaying()) return;
 
@@ -1876,7 +1997,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                     return;
                 }
 
-                if (settings.monitorDeckDoubleTapRewind && isHardLockMonitor(group)) {
+                if (settings.monitorDeckDoubleTapRewind && isMonitorDeck(group)) {
                     if (this.tapTimer) {
                         cancelPlayTap(this);
                         stopAndRewind(this);
@@ -2104,13 +2225,26 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
 
     // set play led default state
     let previousPlayState = engine.getValue(group, "play");
-    const playConnection = engine.makeConnection(group, "play", function() {
+    let phaseConfirmTimer = 0;
+    this.cancelPhaseConfirm = () => {
+        if (phaseConfirmTimer) engine.stopTimer(phaseConfirmTimer);
+        phaseConfirmTimer = 0;
+    };
+    const playConnection = engine.makeConnection(group, "play", () => {
         const playing = engine.getValue(group, "play");
         if (playing !== previousPlayState) {
             previousPlayState = playing;
-            if (playing === 1 && NumarkMixtrackGo.smartSync.enabled &&
-                NumarkMixtrackGo.crossFader.activePadDeck === deckIndex) {
-                script.triggerControl(group, "beatsync_phase");
+            this.cancelPhaseConfirm();
+            startedIntoMix = playing === 1 && engine.getValue(DECK_GROUPS[1 - deckIndex], "play") === 1;
+            if (playing === 1) {
+                NumarkMixtrackGo.smartSync.deckStarted(deckIndex);
+                if (startedIntoMix) phaseConfirmTimer = engine.beginTimer(PHASE_CONFIRM_MS, () => {
+                    phaseConfirmTimer = 0;
+                    // Vinyl Start confirms the phase itself when the ramp ends.
+                    if (vinylTransport.direction !== "in") NumarkMixtrackGo.smartSync.confirmPhase(deckIndex);
+                }, true);
+            } else {
+                NumarkMixtrackGo.handoff.deckStopped(deckIndex, NumarkMixtrackGo.crossFader.activePadDeck);
             }
         }
         if (playing !== 1) {
@@ -2206,6 +2340,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
     };
 
     // had to implement this because the midi learning tool's reverse wasn't working
+    // Hard lock protects the active deck. The monitor deck stays free for preparation.
     this.tempoFader = new components.Pot({
         msb: 0,
         lsb: 0,
@@ -2217,6 +2352,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 this.lsb = value;
             }
 
+            if (protectedPlaying()) return;
             NumarkMixtrackGo.pitchRecovery.cancel(group);
             engine.setValue(group, "rate", tempoFaderRate(this.msb, this.lsb));
         }
@@ -2283,7 +2419,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
         vinylMode: settings.vinylModeDefaultStateOn,
         //Overriding inputWheel to tune values according to user settings
         inputWheel: function(_channel, _control, value, _status, _group) {
-            if (settings.hardActiveDeckLock && !isHardLockMonitor(group)) return;
+            if (settings.hardActiveDeckLock && !isMonitorDeck(group)) return;
             if (!this.deck) {
                 return;
             }
@@ -2324,7 +2460,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
             }
 
             if (this.isPress(channel, control, value, status)) {
-                if (settings.hardActiveDeckLock && !isHardLockMonitor(group)) return;
+                if (settings.hardActiveDeckLock && !isMonitorDeck(group)) return;
                 // Touching the platter must not cancel an in-progress Vinyl Stop.
                 // Complete the stop immediately; otherwise cancel() would leave playback running.
                 if (vinylTransport.direction === "out") {

@@ -31,11 +31,21 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
     let time = 0;
     const id = (group, key) => `${group},${key}`;
     const get = (group, key) => values.get(id(group, key)) || 0;
+    const other = group => group === LEFT ? RIGHT : LEFT;
     const set = (group, key, raw) => {
         const value = Number(raw);
         if (Number.isNaN(value)) throw new Error(`NaN written to ${id(group, key)}`);
         const changed = get(group, key) !== value;
         values.set(id(group, key), value);
+        // Like Mixxx, react only when the control changes to a non-zero value.
+        if (changed && value !== 0 && key.startsWith("beatsync")) {
+            triggers.push({time, group, key, otherPlaying: get(other(group), "play") === 1});
+            if (key === "beatsync_tempo") {
+                const ratio = get(other(group), "bpm") / get(group, "file_bpm");
+                set(group, "rate", (ratio - 1) / 0.08);
+                set(group, "bpm", get(other(group), "bpm"));
+            }
+        }
         if (changed) connections.filter(c => c.group === group && c.key === key).forEach(c => c.trigger());
     };
     const options = {...xmlDefaults(), ...settings};
@@ -57,15 +67,10 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
         softTakeover: () => {}, softTakeoverIgnoreNextValue: () => {},
         isScratching: () => false, scratchEnable: () => {}, scratchDisable: () => {}, scratchTick: () => {},
     };
-    const other = group => group === LEFT ? RIGHT : LEFT;
     const script = {
         triggerControl: (group, key) => {
-            triggers.push({time, group, key});
-            if (key === "beatsync_tempo") {
-                const ratio = get(other(group), "bpm") / get(group, "file_bpm");
-                set(group, "rate", (ratio - 1) / 0.08);
-                set(group, "bpm", get(other(group), "bpm"));
-            }
+            set(group, key, 1);
+            engine.beginTimer(200, () => set(group, key, 0), true);
         },
         toggleControl: (group, key) => set(group, key, get(group, key) ? 0 : 1),
         absoluteLin: (value, low, high, min, max) => low + (high - low) * (value - min) / (max - min),

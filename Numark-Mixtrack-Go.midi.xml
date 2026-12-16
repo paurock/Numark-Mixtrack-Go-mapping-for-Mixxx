@@ -47,8 +47,11 @@
       <option variable="hardActiveDeckLock" label="Hard Active Deck Lock" type="boolean" default="false">
         <description>
           Protect playing decks from PLAY/Pause and CUE, and disable jog movement and scratching
-          on the favored deck. Switch protection at 15% and 85% of the crossfader travel;
-          retain the previous protected side between these thresholds. Hot Cues remain available.
+          on the active deck. Protection moves to the new active deck at the activation thresholds.
+          Hot Cues remain available.
+          Hold PLAY for 1 second to stop the protected deck.
+          The tempo fader is also ignored on the active playing deck. After a transition, the new
+          active deck returns to the original tempo of its track within 30 seconds.
         </description>
       </option>
     </group>
@@ -89,7 +92,16 @@
       <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
         <description>
           Keep the previous deck playing after the active deck changes at the configured threshold.
-          Stop the monitor deck only when the crossfader reaches the corresponding physical edge (0% or 100%).
+          Stop the monitor deck after the crossfader reaches the corresponding physical edge (0% or 100%)
+          and the delay below ends. The stopped deck returns to the original tempo of its track.
+          Moving the crossfader away from the edge before the delay ends cancels the stop.
+        </description>
+      </option>
+      <option variable="monitorStopDelaySeconds" label="Monitor deck stop delay (seconds)" type="integer" min="0" max="5" step="1" default="2">
+        <description>
+          Time between the crossfader reaching the edge and the monitor deck stopping.
+          0 stops it immediately; after a very fast crossfader movement, Smart Sync may then
+          be unable to align the beats, because Mixxx cannot align to a stopped deck.
         </description>
       </option>
     </group>
@@ -168,7 +180,7 @@
           Maximum BPM difference allowed for automatic synchronization.
           Crossfader crossings are ignored when the difference exceeds this percentage.
           Tempo and beat phase are matched when the crossfader leaves the active deck's side.
-          The synchronized deck returns to its previous tempo within 30 seconds after it becomes active.
+          The synchronized deck returns to its previous tempo within 30 seconds after the transition ends.
         </description>
       </option>
     </group>

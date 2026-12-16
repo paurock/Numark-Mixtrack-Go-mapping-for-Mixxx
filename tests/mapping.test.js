@@ -36,7 +36,7 @@ for (const [name, crossfader, main, monitor, from, held, to] of [
         m.advance(31000);
         near(m.get(monitor, "rate"), synced, "no recovery before the handoff");
         m.fade(held, to);
-        m.advance(31000);
+        m.advance(33000);
         near(m.get(monitor, "rate"), 0.1, "recovered rate");
         near(m.get(main, "rate"), 0.3, "outgoing deck rate");
     });
@@ -69,6 +69,341 @@ test("phase is not changed when the tempo difference exceeds the limit", () => {
     assert.deepEqual(m.triggers, []);
 });
 
+test("a deck that is already heard is not moved when the other deck starts", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.advance(50);
+    m.triggers.length = 0;
+    m.set(RIGHT, "play", 1);
+    m.advance(1000);
+    assert.deepEqual(m.triggers, []);
+});
+
+test("both decks keep the same tempo until the transition ends", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.1);
+    m.fade(0, 90);
+    const synced = m.get(RIGHT, "rate");
+    m.advance(20000);
+    near(m.get(RIGHT, "rate"), synced, "rate while both decks are audible");
+    m.set(LEFT, "play", 0);
+    m.advance(31000);
+    near(m.get(RIGHT, "rate"), 0.1, "rate after the other deck stopped");
+});
+
+test("leaving the edge holds a running recovery and keeps its target", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.1);
+    m.fade(0, 127);
+    m.advance(12000);
+    m.fade(127, 70);
+    const held = m.get(RIGHT, "rate");
+    m.advance(5000);
+    near(m.get(RIGHT, "rate"), held);
+    m.fade(70, 127);
+    m.advance(33000);
+    near(m.get(RIGHT, "rate"), 0.1);
+});
+
+const stopping = {stopMonitorDeckOnActivation: true, autoPlayOnActiveDeckSwitch: true};
+
+test("the monitor deck stops 2 seconds after the edge is reached", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 126);
+    m.advance(5000);
+    assert.equal(m.get(LEFT, "play"), 1);
+    m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+    m.advance(1900);
+    assert.equal(m.get(LEFT, "play"), 1);
+    m.advance(200);
+    assert.equal(m.get(LEFT, "play"), 0);
+    assert.equal(m.get(RIGHT, "play"), 1);
+});
+
+for (const delay of [0, 1, 5]) {
+    test(`the stopped monitor deck returns to its original tempo (delay=${delay})`, () => {
+        const m = createMapping({settings: {...stopping, monitorStopDelaySeconds: delay}});
+        m.set(LEFT, "play", 1);
+        m.set(LEFT, "rate", 0.3);
+        m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+        if (delay > 0) {
+            m.advance(delay * 1000 - 50);
+            assert.equal(m.get(LEFT, "play"), 1);
+            near(m.get(LEFT, "rate"), 0.3);
+            m.advance(100);
+        }
+        assert.equal(m.get(LEFT, "play"), 0);
+        assert.equal(m.get(LEFT, "rate"), 0);
+        assert.equal(m.get(RIGHT, "play"), 1);
+    });
+}
+
+test("a prepared, stopped monitor deck keeps its tempo at the edge", () => {
+    const m = createMapping({settings: {stopMonitorDeckOnActivation: true}});
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "rate", 0.2);
+    m.fade(0, 10);
+    m.fade(10, 0);
+    m.advance(5000);
+    near(m.get(RIGHT, "rate"), 0.2);
+});
+
+test("with Sync Lock the stopped deck does not change the shared tempo", () => {
+    const m = createMapping({settings: {...stopping, smartSyncEnabledByDefault: false}});
+    m.set(LEFT, "play", 1);
+    m.set(LEFT, "rate", 0.3);
+    m.set(LEFT, "sync_mode", 1);
+    m.set(RIGHT, "sync_mode", 2);
+    m.fade(0, 127);
+    m.advance(3000);
+    assert.equal(m.get(LEFT, "play"), 0);
+    near(m.get(LEFT, "rate"), 0.3);
+});
+
+const moveTempo = (m, deck, value) => {
+    m.mapping[deck].tempoFader.input(0, 0x09, value);
+    m.mapping[deck].tempoFader.input(0, 0x29, 0);
+};
+
+test("hard lock ignores the tempo fader on the active deck, not on the monitor deck", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    m.set(LEFT, "play", 1);
+    moveTempo(m, "leftDeck", 100);
+    assert.equal(m.get(LEFT, "rate"), 0);
+    moveTempo(m, "rightDeck", 100);
+    assert.notEqual(m.get(RIGHT, "rate"), 0);
+    m.set(LEFT, "play", 0);
+    moveTempo(m, "leftDeck", 100);
+    assert.notEqual(m.get(LEFT, "rate"), 0);
+});
+
+for (const [name, changeAt] of [["before", 0], ["after", 45]]) {
+    test(`hard lock: a manual tempo set ${name} Smart Sync returns to the original tempo`, () => {
+        const m = createMapping({settings: {hardActiveDeckLock: true}});
+        m.set(LEFT, "play", 1);
+        m.set(RIGHT, "play", 1);
+        if (changeAt === 0) moveTempo(m, "rightDeck", 100);
+        m.fade(0, 45);
+        if (changeAt === 45) moveTempo(m, "rightDeck", 100);
+        const start = m.get(RIGHT, "rate");
+        assert.notEqual(start, 0);
+        m.fade(45, 80);
+        moveTempo(m, "rightDeck", 10);
+        near(m.get(RIGHT, "rate"), start, "rate during the transition");
+        m.fade(80, 127);
+        m.advance(17000);
+        const middle = m.get(RIGHT, "rate") / start;
+        assert.ok(middle > 0.3 && middle < 0.7, `gradual return: ${middle}`);
+        moveTempo(m, "rightDeck", 10);
+        near(m.get(RIGHT, "rate") / start, middle, "locked fader");
+        m.advance(16000);
+        assert.equal(m.get(RIGHT, "rate"), 0);
+    });
+}
+
+test("hard lock: a second stop event does not restart the return", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.fade(0, 127);
+    m.advance(17000);
+    m.set(LEFT, "play", 0);
+    m.advance(16000);
+    assert.equal(m.get(RIGHT, "rate"), 0);
+});
+
+test("hard lock with Sync Lock keeps the shared tempo", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true, smartSyncEnabledByDefault: false}});
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.2);
+    m.set(LEFT, "sync_mode", 2);
+    m.set(RIGHT, "sync_mode", 1);
+    m.fade(0, 127);
+    m.advance(40000);
+    near(m.get(RIGHT, "rate"), 0.2);
+});
+
+test("without hard lock the tempo fader controls the active deck", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    moveTempo(m, "leftDeck", 100);
+    assert.notEqual(m.get(LEFT, "rate"), 0);
+});
+
+test("hard lock: holding PLAY for 1 second stops the active deck, a shorter press does not", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    const button = m.mapping.leftDeck.playFadeButton;
+    m.set(LEFT, "play", 1);
+    button.input(0, 0, 127, 0x90);
+    m.advance(900);
+    button.input(0, 0, 0, 0x80);
+    m.advance(1000);
+    assert.equal(m.get(LEFT, "play"), 1);
+    button.input(0, 0, 127, 0x90);
+    m.advance(1050);
+    assert.equal(m.get(LEFT, "play"), 0);
+});
+
+for (const [name, crossfader, oldDeck, newDeck, from, to] of [
+    ["left to right", -1, "leftDeck", "rightDeck", 0, 78],
+    ["right to left", 1, "rightDeck", "leftDeck", 127, 49],
+]) {
+    test(`hard lock moves to the new active deck at the activation threshold, ${name}`, () => {
+        const m = createMapping({crossfader, settings: {hardActiveDeckLock: true}});
+        const group = {leftDeck: LEFT, rightDeck: RIGHT};
+        m.set(LEFT, "play", 1);
+        m.set(RIGHT, "play", 1);
+        m.fade(from, to);
+        m.pressPlay(m.mapping[newDeck]);
+        m.advance(2500);
+        assert.equal(m.get(group[newDeck], "play"), 1, "new active deck is protected");
+        m.pressPlay(m.mapping[oldDeck]);
+        m.advance(2500);
+        assert.equal(m.get(group[oldDeck], "play"), 0, "old deck is free");
+    });
+}
+
+test("double PLAY uses the current active deck after the crossfader returns", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(LEFT, "playposition", 0.5);
+    m.set(RIGHT, "playposition", 0.5);
+    m.pressPlay(m.mapping.leftDeck);
+    m.pressPlay(m.mapping.leftDeck);
+    m.advance(3000);
+    m.fade(0, 127);
+    m.fade(127, 70);
+    for (const deck of [m.mapping.rightDeck, m.mapping.leftDeck]) {
+        m.pressPlay(deck);
+        m.advance(100);
+        m.pressPlay(deck);
+        m.advance(3000);
+    }
+    assert.equal(m.get(RIGHT, "playposition"), 0.5);
+    assert.equal(m.get(LEFT, "playposition"), 0);
+});
+
+for (const hardActiveDeckLock of [false, true]) {
+    test(`LOAD replaces a playing deck only away from the center (hard lock=${hardActiveDeckLock})`, () => {
+        const m = createMapping({settings: {hardActiveDeckLock}});
+        const load = () => {
+            m.mapping.rightDeck.loadButton.input(1, 0, 127, 0x91);
+            m.advance(50);
+            m.mapping.rightDeck.loadButton.input(1, 0, 0, 0x81);
+            m.advance(1000);
+        };
+        m.set(LEFT, "play", 1);
+        m.set(RIGHT, "play", 1);
+        m.fade(0, 64);
+        load();
+        assert.equal(m.get(RIGHT, "play"), 1);
+        m.fade(64, 20);
+        load();
+        assert.equal(m.get(RIGHT, "play"), 0);
+    });
+}
+
+const pressSync = (m, group, {times = 1, hold = 50, gap = 150} = {}) => {
+    const channel = group === LEFT ? 0 : 1;
+    for (let i = 0; i < times; i++) {
+        m.mapping.syncButtons.input(channel, 0x02, 127, 0x90 + channel, group);
+        m.advance(hold);
+        m.mapping.syncButtons.input(channel, 0x02, 0, 0x80 + channel, group);
+        m.advance(gap);
+    }
+};
+
+test("three quick SYNC presses reset only the monitor deck's tempo", () => {
+    const m = createMapping();
+    m.set(LEFT, "rate", 0.3);
+    m.set(RIGHT, "rate", 0.2);
+    pressSync(m, RIGHT, {times: 2});
+    assert.notEqual(m.get(RIGHT, "rate"), 0);
+    pressSync(m, RIGHT);
+    assert.equal(m.get(RIGHT, "rate"), 0);
+    pressSync(m, LEFT, {times: 3});
+    near(m.get(LEFT, "rate"), 0.3);
+});
+
+test("slow SYNC presses and holding SYNC do not reset the tempo", () => {
+    const m = createMapping();
+    m.set(RIGHT, "rate", 0.2);
+    pressSync(m, RIGHT, {times: 4, gap: 800});
+    near(m.get(RIGHT, "rate"), 0.2);
+    pressSync(m, RIGHT, {hold: 1200});
+    near(m.get(RIGHT, "rate"), 0.2);
+    assert.equal(m.get(RIGHT, "sync_mode"), 0);
+});
+
+test("without Smart Sync, holding SYNC still toggles Sync Lock", () => {
+    const m = createMapping({settings: {smartSyncEnabledByDefault: false}});
+    pressSync(m, RIGHT, {hold: 1200});
+    assert.ok(m.get(LEFT, "sync_mode") > 0 && m.get(RIGHT, "sync_mode") > 0);
+});
+
+test("leaving the edge within 2 seconds cancels the stop", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 127);
+    m.advance(1000);
+    m.fade(127, 120);
+    m.advance(5000);
+    assert.equal(m.get(LEFT, "play"), 1);
+});
+
+test("a deck restarted during the delay is not stopped", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 127);
+    m.set(LEFT, "play", 0);
+    m.set(LEFT, "play", 1);
+    m.advance(5000);
+    assert.equal(m.get(LEFT, "play"), 1);
+});
+
+test("after one fast movement the phase is aligned while both decks play", () => {
+    const m = createMapping({settings: stopping});
+    m.set(LEFT, "play", 1);
+    m.triggers.length = 0;
+    m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+    m.advance(1000);
+    const phases = m.triggers.filter(t => t.key === "beatsync_phase");
+    assert.equal(phases.length, 2);
+    assert.ok(phases.every(t => t.group === RIGHT && t.otherPlaying));
+    assert.equal(m.synced("beatsync_tempo").length, 1);
+});
+
+test("with Vinyl Start the phase is aligned after the ramp", () => {
+    const m = createMapping({settings: {...stopping, vinylTransportEnabled: true, vinylTransportSeconds: 1.5}});
+    m.set(LEFT, "play", 1);
+    m.advance(1000);
+    m.triggers.length = 0;
+    m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+    m.advance(1400);
+    const before = m.synced("beatsync_phase").length;
+    m.advance(200);
+    assert.equal(m.get(RIGHT, "scratch2_enable"), 0);
+    assert.equal(m.synced("beatsync_phase").length, before + 1);
+    assert.equal(m.triggers.at(-1).otherPlaying, true);
+});
+
+test("a monitor deck started in the middle of a transition is matched", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.fade(0, 64);
+    m.triggers.length = 0;
+    m.set(RIGHT, "play", 1);
+    assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
+        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"]]);
+});
+
 test("crossing the sync threshold repeatedly keeps the first original rate", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);
@@ -78,7 +413,7 @@ test("crossing the sync threshold repeatedly keeps the first original rate", () 
     m.fade(50, 10);
     m.fade(10, 127);
     assert.equal(m.synced("beatsync_tempo").length, 2);
-    m.advance(31000);
+    m.advance(33000);
     near(m.get(RIGHT, "rate"), 0.1);
 });
 
@@ -113,7 +448,7 @@ test("auto-play deck receives tempo before it starts and phase when it starts", 
     m.fade(0, 127);
     assert.equal(m.get(RIGHT, "play"), 1);
     assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
-        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"]]);
+        [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"], [RIGHT, "beatsync_phase"]]);
 });
 
 test("without auto-play a stopped monitor deck is not synced", () => {
