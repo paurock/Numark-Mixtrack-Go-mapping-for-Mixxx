@@ -492,6 +492,23 @@ test("shutdown during a fade restores volume and leaves no timers", () => {
     assert.equal(m.timers.size, 0);
 });
 
+test("shutdown stops the timers of held pads, PLAY, LOAD and the browse encoder", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    const {leftDeck, rightDeck, controls, browseEncoder} = m.mapping;
+    const pressPad = (deck, index) => deck.pads[0].input(index, controls.pad1[index][1], 127);
+    leftDeck.selectPadMode(3);
+    pressPad(leftDeck, 0);
+    rightDeck.selectPadMode(2);
+    pressPad(rightDeck, 1);
+    m.set(LEFT, "play", 1);
+    leftDeck.playFadeButton.input(0, 0, 127, 0x90);
+    leftDeck.loadButton.input(0, 0, 127, 0x90);
+    const [status, control] = controls.browse_encoder_push_on;
+    browseEncoder.input(0, control, 127, status);
+    m.mapping.shutdown();
+    assert.equal(m.timers.size, 0);
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

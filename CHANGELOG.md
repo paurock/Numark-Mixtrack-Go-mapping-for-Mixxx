@@ -36,6 +36,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 
 ## Changed
 - Internal structure: settings are read and validated in one place, decision rules are pure functions, crossfader handling is a list of ordered steps, and each pad mode has its own handler. Controller behavior is unchanged.
+- Each deck is assembled from separate parts (transport, track loading, cues, pads per mode, stems, jog wheel, LEDs), and all timers use one helper. Shutdown stops every timer.
 - If the Learning Wizard removes the settings from the XML, every option now uses its XML default.
 - Channel PFL keeps headphone monitoring; accidental eject on Shift + PFL was removed.
 - Loops keep normal beatloop toggle semantics with configurable pad lengths.
