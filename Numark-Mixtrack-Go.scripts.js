@@ -1367,7 +1367,8 @@ function createPitchRecovery(engine, now = Date.now) {
     return {
         start: function(group, originalRate) {
             const index = groups.indexOf(group);
-            if (index < 0 || !Number.isFinite(originalRate)) return;
+            if (index < 0 || NumarkMixtrackGo.crossFader.activePadDeck !== index ||
+                !Number.isFinite(originalRate)) return;
             cancel(group);
             const state = {targetRate: originalRate, startRate: null, startedAt: 0, timer: 0};
             states[index] = state;
@@ -1513,7 +1514,20 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
     let holdTimer = 0;
     const setSyncLock = enabled => {
         if (enabled) smartSync.stop();
-        groups.forEach(group => engine.setValue(group, "sync_mode", enabled ? 1 : 0));
+        const leader = NumarkMixtrackGo.crossFader.activePadDeck;
+        groups.forEach((group, index) => {
+            const mode = !enabled ? 0 : index === leader ? 2 : 1;
+            engine.setValue(group, "sync_mode", mode);
+        });
+        smartSync.refreshLeds();
+    };
+    const updateLeader = () => {
+        if (!groups.some(group => engine.getValue(group, "sync_mode") > 0)) return;
+        const leader = NumarkMixtrackGo.crossFader.activePadDeck;
+        if (leader !== 0 && leader !== 1) return;
+        groups.forEach((group, index) => {
+            engine.setValue(group, "sync_mode", index === leader ? 2 : 1);
+        });
         smartSync.refreshLeds();
     };
     return {
@@ -1524,6 +1538,7 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             down[1] = false;
             chord = false;
         },
+        updateLeader,
         input: function(_channel, _control, value, status, deckGroup) {
             const index = groups.indexOf(deckGroup);
             const pressed = (status & 0xF0) === 0x90 && value > 0;
@@ -1638,6 +1653,10 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         if (next < 0 || next === this.activePadDeck) return;
         const previous = this.activePadDeck;
         this.activePadDeck = next;
+        if (previous !== null && previous !== next) {
+            NumarkMixtrackGo.pitchRecovery.cancel(groups[previous]);
+        }
+        if (NumarkMixtrackGo.syncButtons) NumarkMixtrackGo.syncButtons.updateLeader();
         const decks = [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
         if (previous !== null) {
             decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
