@@ -1290,6 +1290,9 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             const originalRate = get(monitor, "rate");
             if (!Number.isFinite(originalRate)) return;
             trigger(monitor, "beatsync_tempo");
+            // Align beats while the monitor deck is still quiet. Mixxx ignores phase requests
+            // for a stopped deck; with Auto-play its phase is aligned when it starts.
+            if (get(monitor, "play") === 1) trigger(monitor, "beatsync_phase");
             pitchRecovery.prepare(monitor, originalRate);
         },
         checkCurrentPosition: function() {

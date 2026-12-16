@@ -42,6 +42,33 @@ for (const [name, crossfader, main, monitor, from, held, to] of [
     });
 }
 
+for (const [name, crossfader, main, monitor, from, before, after] of [
+    ["left to right", -1, LEFT, RIGHT, 0, 38, 39],
+    ["right to left", 1, RIGHT, LEFT, 127, 89, 88],
+]) {
+    test(`turning the crossfader matches tempo, then phase, ${name}`, () => {
+        const m = createMapping({crossfader});
+        m.set(main, "play", 1);
+        m.set(monitor, "play", 1);
+        m.triggers.length = 0;
+        m.fade(from, before);
+        assert.deepEqual(m.triggers, []);
+        m.fade(before, after);
+        assert.deepEqual(m.triggers.map(t => [t.group, t.key]),
+            [[monitor, "beatsync_tempo"], [monitor, "beatsync_phase"]]);
+    });
+}
+
+test("phase is not changed when the tempo difference exceeds the limit", () => {
+    const m = createMapping();
+    m.set(RIGHT, "bpm", 140);
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.triggers.length = 0;
+    m.fade(0, 127);
+    assert.deepEqual(m.triggers, []);
+});
+
 test("crossing the sync threshold repeatedly keeps the first original rate", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);
