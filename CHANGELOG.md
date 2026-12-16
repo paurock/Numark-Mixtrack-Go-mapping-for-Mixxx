@@ -20,6 +20,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Smart Sync also aligns beat phase when the crossfader leaves the active deck's side, not only when the active deck starts.
 - The monitor deck stops after a configurable delay (0 to 5 seconds, default 2) when the crossfader reaches the edge, and returns to its original tempo. With the delay, the decks can still be aligned after a fast transition.
 - Hard Active Deck Lock also ignores the tempo fader on the active playing deck. After a transition, the new active deck returns to the original tempo of its track.
+- Hard lock, double PLAY, LOAD, pad mode keys and the track highlight now use the same active deck as Smart Sync. Previously a new active deck was not protected between 60% and 85% of the crossfader travel (40% and 15% to the left), and double PLAY could use an outdated side.
 - With Hard Active Deck Lock, holding PLAY for 1 second (previously 2) stops the protected deck.
 - With Smart Sync, three quick SYNC presses on the monitor deck reset its tempo. This replaces holding SYNC.
 - Smart Sync aligns the phase again once a started deck is running, including after Vinyl Start, and matches a monitor deck started in the middle of a transition.

@@ -250,6 +250,66 @@ test("hard lock: holding PLAY for 1 second stops the active deck, a shorter pres
     assert.equal(m.get(LEFT, "play"), 0);
 });
 
+for (const [name, crossfader, oldDeck, newDeck, from, to] of [
+    ["left to right", -1, "leftDeck", "rightDeck", 0, 78],
+    ["right to left", 1, "rightDeck", "leftDeck", 127, 49],
+]) {
+    test(`hard lock moves to the new active deck at the activation threshold, ${name}`, () => {
+        const m = createMapping({crossfader, settings: {hardActiveDeckLock: true}});
+        const group = {leftDeck: LEFT, rightDeck: RIGHT};
+        m.set(LEFT, "play", 1);
+        m.set(RIGHT, "play", 1);
+        m.fade(from, to);
+        m.pressPlay(m.mapping[newDeck]);
+        m.advance(2500);
+        assert.equal(m.get(group[newDeck], "play"), 1, "new active deck is protected");
+        m.pressPlay(m.mapping[oldDeck]);
+        m.advance(2500);
+        assert.equal(m.get(group[oldDeck], "play"), 0, "old deck is free");
+    });
+}
+
+test("double PLAY uses the current active deck after the crossfader returns", () => {
+    const m = createMapping();
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(LEFT, "playposition", 0.5);
+    m.set(RIGHT, "playposition", 0.5);
+    m.pressPlay(m.mapping.leftDeck);
+    m.pressPlay(m.mapping.leftDeck);
+    m.advance(3000);
+    m.fade(0, 127);
+    m.fade(127, 70);
+    for (const deck of [m.mapping.rightDeck, m.mapping.leftDeck]) {
+        m.pressPlay(deck);
+        m.advance(100);
+        m.pressPlay(deck);
+        m.advance(3000);
+    }
+    assert.equal(m.get(RIGHT, "playposition"), 0.5);
+    assert.equal(m.get(LEFT, "playposition"), 0);
+});
+
+for (const hardActiveDeckLock of [false, true]) {
+    test(`LOAD replaces a playing deck only away from the center (hard lock=${hardActiveDeckLock})`, () => {
+        const m = createMapping({settings: {hardActiveDeckLock}});
+        const load = () => {
+            m.mapping.rightDeck.loadButton.input(1, 0, 127, 0x91);
+            m.advance(50);
+            m.mapping.rightDeck.loadButton.input(1, 0, 0, 0x81);
+            m.advance(1000);
+        };
+        m.set(LEFT, "play", 1);
+        m.set(RIGHT, "play", 1);
+        m.fade(0, 64);
+        load();
+        assert.equal(m.get(RIGHT, "play"), 1);
+        m.fade(64, 20);
+        load();
+        assert.equal(m.get(RIGHT, "play"), 0);
+    });
+}
+
 const pressSync = (m, group, {times = 1, hold = 50, gap = 150} = {}) => {
     const channel = group === LEFT ? 0 : 1;
     for (let i = 0; i < times; i++) {

@@ -89,7 +89,7 @@ Main Cue and Hotcue semantics, independent pad modes per deck, Acapella/Instrume
 
 All options are in **Mapping Settings**. Reload the mapping after changing them.
 
-**Active and monitor deck.** The right deck becomes active when the crossfader reaches 60% and the left deck at 40% (both configurable). Between the thresholds the current deck stays active. The other deck is the monitor deck. A deck change clears loops and pad effects on both decks.
+**Active and monitor deck.** The right deck becomes active when the crossfader reaches 60% and the left deck at 40% (both configurable). Between the thresholds the current deck stays active. The other deck is the monitor deck. All functions use this definition. LOAD can replace a playing monitor deck only when the crossfader is at least 5% of its travel past the center, toward the active deck. A deck change clears loops and pad effects on both decks.
 
 **Smart Sync** (on by default; SYNC LEDs blink):
 
@@ -105,7 +105,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Auto-play when a deck becomes active | Off | Start a loaded, stopped deck at its activation threshold |
 | Stop monitor deck at crossfader edge | Off | Stop the silent deck after the crossfader reaches 0% or 100% and the delay ends, then reset it to the original tempo of its track. Leaving the edge earlier cancels the stop |
 | Monitor deck stop delay | 2 s | 0 to 5 seconds. With 0, Smart Sync may be unable to align the beats after a very fast movement |
-| Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the favored playing deck. Protection switches at 15% and 85%. Hold PLAY for 1 s to stop the deck. Shift + jog still seeks. The tempo fader is ignored on the active playing deck; the monitor deck stays free. After a transition, the new active deck returns to the original tempo of its track within 30 seconds, also after a manual tempo change |
+| Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the active playing deck. Protection moves to the new active deck at the activation thresholds. Hold PLAY for 1 s to stop the deck. Shift + jog still seeks. The tempo fader is ignored on the active playing deck; the monitor deck stays free. After a transition, the new active deck returns to the original tempo of its track within 30 seconds, also after a manual tempo change |
 | Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |
 | STEMS buttons switch pad mode | Off | Left ACAPEL/INSTRU select Hot Cue/Loops; right ACAPEL/INSTRU select FX/Sampler |
