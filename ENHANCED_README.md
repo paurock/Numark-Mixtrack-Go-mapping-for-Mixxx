@@ -92,7 +92,7 @@ All options are in **Mapping Settings**. Reload the mapping after changing them.
 
 **Smart Sync** (on by default; SYNC LEDs blink):
 
-1. When the crossfader leaves the active deck's side (past 30%, or 70% from the right), the monitor deck's tempo is matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck is matched too.
+1. When the crossfader leaves the active deck's side (past 30%, or 70% from the right), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
 2. When that deck becomes active, it returns to the tempo it had before the match over 30 seconds. The decks can drift apart if the mix continues during this time. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
 3. When the active deck starts playing, its beat phase is aligned to the other deck. With Vinyl Start, the alignment happens before the platter reaches full speed, so check the beats by ear.
 

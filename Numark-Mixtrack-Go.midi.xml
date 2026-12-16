@@ -167,6 +167,7 @@
         <description>
           Maximum BPM difference allowed for automatic synchronization.
           Crossfader crossings are ignored when the difference exceeds this percentage.
+          Tempo and beat phase are matched when the crossfader leaves the active deck's side.
           The synchronized deck returns to its previous tempo within 30 seconds after it becomes active.
         </description>
       </option>
