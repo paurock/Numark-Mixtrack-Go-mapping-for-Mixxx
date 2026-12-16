@@ -1514,7 +1514,8 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
     let holdTimer = 0;
     const setSyncLock = enabled => {
         if (enabled) smartSync.stop();
-        const leader = NumarkMixtrackGo.crossFader.activePadDeck;
+        const activeDeck = NumarkMixtrackGo.crossFader.activePadDeck;
+        const leader = activeDeck === 0 || activeDeck === 1 ? activeDeck : 0;
         groups.forEach((group, index) => {
             const mode = !enabled ? 0 : index === leader ? 2 : 1;
             engine.setValue(group, "sync_mode", mode);
