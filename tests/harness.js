@@ -95,8 +95,10 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
     });
 
     const mapping = context.NumarkMixtrackGo;
+    // Top-level constants and functions are visible only inside the script context.
+    const evaluate = expression => vm.runInContext(expression, context);
     const api = {
-        mapping, get, set, triggers, timers,
+        mapping, evaluate, get, set, triggers, timers,
         synced: key => triggers.filter(t => t.key === key).map(t => t.group),
         advance: ms => {
             const end = time + ms;
@@ -131,4 +133,10 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
     return api;
 }
 
-module.exports = {createMapping, LEFT, RIGHT};
+/** Load the pure functions without starting the mapping. */
+const loadRules = () => createMapping({init: false}).evaluate(`({
+    readSettings, percentToPosition, nextActiveSide, crossedActivationSide, isTempoCompatible,
+    tempoFaderRate, fadeFxValues, isAcapellaMix, isInstrumentalMix,
+})`);
+
+module.exports = {createMapping, loadRules, xmlDefaults, LEFT, RIGHT};

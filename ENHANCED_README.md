@@ -131,7 +131,7 @@ When an enabled deck reaches the **actual end** of the file, the mapping waits f
 - Stems require compatible track data; standard MP3 files are not automatically separated by this mapping.
 - Confirm behavior on the specific Mixxx version you use. The upstream repository's `alpha` branch contains additional work which has not been merged into `enhanced`.
 
-Mapping logic has automated tests that simulate the Mixxx engine. They need Node.js 18 or later and no packages: `node --test tests/mapping.test.js`. They do not replace testing in Mixxx with the controller.
+Mapping logic has automated tests that simulate the Mixxx engine. They need Node.js 18 or later and no packages: `node --test tests/*.test.js`. Types are checked with `npx -p typescript tsc -p jsconfig.json`. Only the XML and the script are installed in Mixxx; `tests`, `types` and `jsconfig.json` are for development. The tests do not replace testing in Mixxx with the controller.
 
 Suggested regression checklist: each deck's Play/Pause transitions; LOAD click/hold while playing/stopped; PFL; all loop presets; FX press/release; sampler retrigger/hold/Sync; library preview & browse; stems; LED feedback.
 
