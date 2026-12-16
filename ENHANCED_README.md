@@ -39,7 +39,8 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | LOAD double press | Clone the track from the opposite deck |
 | LOAD hold ≥1 s | Eject the loaded track. A playing deck is ejected only if it is on the less favored crossfader side and **Allow Eject Playing Hidden Deck** is enabled |
 | SYNC short press | One-shot Beat Sync |
-| SYNC hold ≥1 s | Toggle Sync Lock on both decks; with Smart Sync enabled, reset the monitor deck's tempo instead |
+| SYNC hold ≥1 s | Toggle Sync Lock on both decks; no effect while Smart Sync is enabled |
+| SYNC three quick presses | With Smart Sync enabled, reset the monitor deck to the original tempo of its track |
 | Both SYNC buttons hold ≥1 s | Toggle Smart Sync |
 | Shift + CUE | Return to the track start and set the cue point there; at the start, load the previous library track |
 | Channel headphone/PFL | Standard headphone monitoring; no Shift+PFL eject |
@@ -93,7 +94,7 @@ All options are in **Mapping Settings**. Reload the mapping after changing them.
 **Smart Sync** (on by default; SYNC LEDs blink):
 
 1. When the crossfader leaves the active deck's side (past 30%, or 70% from the right), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
-2. Both decks keep the same tempo during the transition. The new active deck returns to its previous tempo over 30 seconds, starting when the other deck stops or the crossfader has been at the edge for 2 seconds. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
+2. Both decks keep the same tempo during the transition. The new active deck returns to its previous tempo over 30 seconds, starting when the other deck stops or the crossfader has been at the edge for the **Monitor deck stop delay**. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
 3. When the active deck starts playing, its beat phase is aligned to the other deck, and again 0.3 seconds later. With Vinyl Start, it is aligned again when the platter reaches full speed.
 4. A monitor deck started after the crossfader has passed the 30% or 70% point is matched when it starts. This replaces a tempo set by hand.
 
@@ -102,7 +103,8 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Option | Default | Behavior |
 | --- | --- | --- |
 | Auto-play when a deck becomes active | Off | Start a loaded, stopped deck at its activation threshold |
-| Stop monitor deck at crossfader edge | Off | Stop the silent deck 2 seconds after the crossfader reaches 0% or 100%. Leaving the edge earlier cancels the stop |
+| Stop monitor deck at crossfader edge | Off | Stop the silent deck after the crossfader reaches 0% or 100% and the delay ends, then reset it to the original tempo of its track. Leaving the edge earlier cancels the stop |
+| Monitor deck stop delay | 2 s | 0 to 5 seconds. With 0, Smart Sync may be unable to align the beats after a very fast movement |
 | Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the favored playing deck. Protection switches at 15% and 85%. Hold PLAY for 2 s to stop the deck. Shift + jog still seeks |
 | Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |

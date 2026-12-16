@@ -18,7 +18,8 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 ## Fixed
 - Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.
 - Smart Sync also aligns beat phase when the crossfader leaves the active deck's side, not only when the active deck starts.
-- The monitor deck stops 2 seconds after the crossfader reaches the edge, so the decks can still be aligned after a fast transition.
+- The monitor deck stops after a configurable delay (0 to 5 seconds, default 2) when the crossfader reaches the edge, and returns to its original tempo. With the delay, the decks can still be aligned after a fast transition.
+- With Smart Sync, three quick SYNC presses on the monitor deck reset its tempo. This replaces holding SYNC.
 - Smart Sync aligns the phase again once a started deck is running, including after Vinyl Start, and matches a monitor deck started in the middle of a transition.
 - Pitch recovery returns the synchronized deck to its own previous tempo after the transition ends. It previously had no effect.
 - Smart Sync matches tempo before Auto-play starts the next deck.

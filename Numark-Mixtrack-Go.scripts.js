@@ -69,6 +69,7 @@ const SETTING_PARSERS = {
     activeDeckRightThreshold: numberSetting(60, 0, 100),
     autoPlayOnActiveDeckSwitch: booleanSetting(false),
     stopMonitorDeckOnActivation: booleanSetting(false),
+    monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
     hotcueStartsPlayback: booleanSetting(false),
     loopPadSizesPreset: numberSetting(0, 0, 6),
@@ -149,9 +150,9 @@ function crossedActivationSide(before, after, boundaries) {
     return null;
 }
 
-// After a handoff both decks keep playing for this time, so that Mixxx can still align them:
-// it cannot match the phase to a stopped deck.
-const HANDOFF_SETTLE_MS = 2000;
+// Presses of one SYNC button closer together than this count as one series.
+const SYNC_SERIES_MS = 500;
+const SYNC_RESET_PRESSES = 3;
 // Align the phase again when a started deck has been running for a moment.
 const PHASE_CONFIRM_MS = 300;
 
@@ -1228,13 +1229,28 @@ function createPitchRecovery(engine, now = Date.now) {
 }
 
 /**
+ * Return a deck to the original tempo of its track.
+ * @param {MixxxEngine} engine
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ * @param {DeckGroup} group
+ */
+function resetDeckTempo(engine, pitchRecovery, group) {
+    // With Sync Lock, this change would also move the tempo of the other deck.
+    if (engine.getValue(group, "sync_mode") > 0) return;
+    pitchRecovery.cancel(group);
+    engine.setValue(group, "rate", 0);
+}
+
+/**
  * Finish a handoff after the crossfader has rested at an edge. Until then both decks play at
- * the same tempo. Then the silent deck stops and the active deck returns to its own tempo.
+ * the same tempo, because Mixxx cannot match the phase to a stopped deck. Then the silent deck
+ * stops at its original tempo and the active deck returns to its own tempo.
  * @param {MixxxEngine} engine
  * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
  * @param {(deckIndex: number) => void} stopDeck
+ * @param {number} delayMs
  */
-function createHandoff(engine, pitchRecovery, stopDeck) {
+function createHandoff(engine, pitchRecovery, stopDeck, delayMs) {
     let timer = 0;
     /** @type {number | null} Deck that was playing when the edge was reached */
     let deckToStop = null;
@@ -1251,13 +1267,18 @@ function createHandoff(engine, pitchRecovery, stopDeck) {
             const monitorIndex = 1 - activeIndex;
             if (settings.stopMonitorDeckOnActivation &&
                 engine.getValue(DECK_GROUPS[monitorIndex], "play") === 1) deckToStop = monitorIndex;
-            timer = engine.beginTimer(HANDOFF_SETTLE_MS, () => {
+            const finish = () => {
                 timer = 0;
                 const index = deckToStop;
                 deckToStop = null;
-                if (index !== null) stopDeck(index);
+                if (index !== null) {
+                    stopDeck(index);
+                    resetDeckTempo(engine, pitchRecovery, DECK_GROUPS[index]);
+                }
                 pitchRecovery.activate(DECK_GROUPS[activeIndex]);
-            }, true);
+            };
+            if (delayMs === 0) finish();
+            else timer = engine.beginTimer(delayMs, finish, true);
         },
         /**
          * @param {number} deckIndex
@@ -1395,6 +1416,7 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
 }
 /**
  * SYNC buttons: press for Beat Sync, hold one for Sync Lock, hold both for Smart Sync.
+ * With Smart Sync, three quick presses on the monitor deck reset its tempo.
  * @param {MixxxEngine} engine
  * @param {(group: string, control: string) => void} trigger
  * @param {ReturnType<typeof createSmartSync>} smartSync
@@ -1405,6 +1427,8 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
     const groups = DECK_GROUPS;
     const down = [false, false];
     const pressedAt = [0, 0];
+    const releasedAt = [0, 0];
+    const pressCount = [0, 0];
     let chord = false;
     let holdTimer = 0;
     const setSyncLock = enabled => {
@@ -1442,8 +1466,10 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             down[index] = pressed;
             if (pressed) {
                 pressedAt[index] = now();
+                if (now() - releasedAt[index] > SYNC_SERIES_MS) pressCount[index] = 0;
                 if (down.every(Boolean) && !chord) {
                     chord = true;
+                    pressCount.fill(0);
                     holdTimer = engine.beginTimer(1000, () => {
                         holdTimer = 0;
                         if (down.every(Boolean)) smartSync.toggle();
@@ -1459,19 +1485,24 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             }
             const group = groups[index];
             if (now() - pressedAt[index] >= 1000) {
-                if (smartSync.enabled) {
-                    if (index !== NumarkMixtrackGo.crossFader.activePadDeck) {
-                        pitchRecovery.cancel(group);
-                        engine.setValue(group, "rate", 0);
-                    }
-                } else {
-                    const enabled = !groups.every(item => engine.getValue(item, "sync_mode") > 0);
-                    setSyncLock(enabled);
+                pressCount[index] = 0;
+                // Smart Sync and Sync Lock are mutually exclusive.
+                if (!smartSync.enabled) {
+                    setSyncLock(!groups.every(item => engine.getValue(item, "sync_mode") > 0));
                 }
-            } else {
-                pitchRecovery.cancel(group);
-                trigger(group, "beatsync");
+                return;
             }
+            releasedAt[index] = now();
+            pressCount[index]++;
+            if (pressCount[index] >= SYNC_RESET_PRESSES) {
+                pressCount[index] = 0;
+                if (smartSync.enabled && index !== NumarkMixtrackGo.crossFader.activePadDeck) {
+                    resetDeckTempo(engine, pitchRecovery, group);
+                    return;
+                }
+            }
+            pitchRecovery.cancel(group);
+            trigger(group, "beatsync");
         }
     };
 }
@@ -1490,7 +1521,7 @@ NumarkMixtrackGo.smartSync = createSmartSync(
 NumarkMixtrackGo.handoff = createHandoff(engine, NumarkMixtrackGo.pitchRecovery, index => {
     const deck = getDecks()[index];
     if (deck) deck.stopForMonitor();
-});
+}, settings.monitorStopDelaySeconds * 1000);
 NumarkMixtrackGo.syncButtons = createSyncButtons(
     engine,
     (group, control) => script.triggerControl(group, control),

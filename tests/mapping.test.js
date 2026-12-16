@@ -125,6 +125,84 @@ test("the monitor deck stops 2 seconds after the edge is reached", () => {
     assert.equal(m.get(RIGHT, "play"), 1);
 });
 
+for (const delay of [0, 1, 5]) {
+    test(`the stopped monitor deck returns to its original tempo (delay=${delay})`, () => {
+        const m = createMapping({settings: {...stopping, monitorStopDelaySeconds: delay}});
+        m.set(LEFT, "play", 1);
+        m.set(LEFT, "rate", 0.3);
+        m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
+        if (delay > 0) {
+            m.advance(delay * 1000 - 50);
+            assert.equal(m.get(LEFT, "play"), 1);
+            near(m.get(LEFT, "rate"), 0.3);
+            m.advance(100);
+        }
+        assert.equal(m.get(LEFT, "play"), 0);
+        assert.equal(m.get(LEFT, "rate"), 0);
+        assert.equal(m.get(RIGHT, "play"), 1);
+    });
+}
+
+test("a prepared, stopped monitor deck keeps its tempo at the edge", () => {
+    const m = createMapping({settings: {stopMonitorDeckOnActivation: true}});
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "rate", 0.2);
+    m.fade(0, 10);
+    m.fade(10, 0);
+    m.advance(5000);
+    near(m.get(RIGHT, "rate"), 0.2);
+});
+
+test("with Sync Lock the stopped deck does not change the shared tempo", () => {
+    const m = createMapping({settings: {...stopping, smartSyncEnabledByDefault: false}});
+    m.set(LEFT, "play", 1);
+    m.set(LEFT, "rate", 0.3);
+    m.set(LEFT, "sync_mode", 1);
+    m.set(RIGHT, "sync_mode", 2);
+    m.fade(0, 127);
+    m.advance(3000);
+    assert.equal(m.get(LEFT, "play"), 0);
+    near(m.get(LEFT, "rate"), 0.3);
+});
+
+const pressSync = (m, group, {times = 1, hold = 50, gap = 150} = {}) => {
+    const channel = group === LEFT ? 0 : 1;
+    for (let i = 0; i < times; i++) {
+        m.mapping.syncButtons.input(channel, 0x02, 127, 0x90 + channel, group);
+        m.advance(hold);
+        m.mapping.syncButtons.input(channel, 0x02, 0, 0x80 + channel, group);
+        m.advance(gap);
+    }
+};
+
+test("three quick SYNC presses reset only the monitor deck's tempo", () => {
+    const m = createMapping();
+    m.set(LEFT, "rate", 0.3);
+    m.set(RIGHT, "rate", 0.2);
+    pressSync(m, RIGHT, {times: 2});
+    assert.notEqual(m.get(RIGHT, "rate"), 0);
+    pressSync(m, RIGHT);
+    assert.equal(m.get(RIGHT, "rate"), 0);
+    pressSync(m, LEFT, {times: 3});
+    near(m.get(LEFT, "rate"), 0.3);
+});
+
+test("slow SYNC presses and holding SYNC do not reset the tempo", () => {
+    const m = createMapping();
+    m.set(RIGHT, "rate", 0.2);
+    pressSync(m, RIGHT, {times: 4, gap: 800});
+    near(m.get(RIGHT, "rate"), 0.2);
+    pressSync(m, RIGHT, {hold: 1200});
+    near(m.get(RIGHT, "rate"), 0.2);
+    assert.equal(m.get(RIGHT, "sync_mode"), 0);
+});
+
+test("without Smart Sync, holding SYNC still toggles Sync Lock", () => {
+    const m = createMapping({settings: {smartSyncEnabledByDefault: false}});
+    pressSync(m, RIGHT, {hold: 1200});
+    assert.ok(m.get(LEFT, "sync_mode") > 0 && m.get(RIGHT, "sync_mode") > 0);
+});
+
 test("leaving the edge within 2 seconds cancels the stop", () => {
     const m = createMapping({settings: stopping});
     m.set(LEFT, "play", 1);
