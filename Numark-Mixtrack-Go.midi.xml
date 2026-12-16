@@ -49,8 +49,8 @@
           Protect playing decks from PLAY/Pause and CUE, and disable jog movement and scratching
           on the favored deck. Switch protection at 15% and 85% of the crossfader travel;
           retain the previous protected side between these thresholds. Hot Cues remain available.
-          The tempo fader is also ignored on the active playing deck, and on a deck that
-          Smart Sync has matched for the current transition.
+          The tempo fader is also ignored on the active playing deck. After a transition, the new
+          active deck returns to the original tempo of its track within 30 seconds.
         </description>
       </option>
     </group>

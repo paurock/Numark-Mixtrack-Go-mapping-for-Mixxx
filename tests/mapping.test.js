@@ -182,34 +182,51 @@ test("hard lock ignores the tempo fader on the active deck, not on the monitor d
     assert.notEqual(m.get(LEFT, "rate"), 0);
 });
 
-for (const autoPlay of [false, true]) {
-    test(`hard lock keeps the synced tempo through the whole transition (auto-play=${autoPlay})`, () => {
-        const m = createMapping({settings: {hardActiveDeckLock: true, autoPlayOnActiveDeckSwitch: autoPlay}});
+for (const [name, changeAt] of [["before", 0], ["after", 45]]) {
+    test(`hard lock: a manual tempo set ${name} Smart Sync returns to the original tempo`, () => {
+        const m = createMapping({settings: {hardActiveDeckLock: true}});
         m.set(LEFT, "play", 1);
-        if (!autoPlay) m.set(RIGHT, "play", 1);
-        moveTempo(m, "rightDeck", 100);
+        m.set(RIGHT, "play", 1);
+        if (changeAt === 0) moveTempo(m, "rightDeck", 100);
         m.fade(0, 45);
-        const synced = m.get(RIGHT, "rate");
-        for (const [from, to] of [[45, 60], [60, 85], [85, 120]]) {
-            moveTempo(m, "rightDeck", 20);
-            moveTempo(m, "leftDeck", 20);
-            near(m.get(RIGHT, "rate"), synced);
-            assert.equal(m.get(LEFT, "rate"), 0);
-            m.fade(from, to);
-        }
-        near(m.get(RIGHT, "rate"), synced);
+        if (changeAt === 45) moveTempo(m, "rightDeck", 100);
+        const start = m.get(RIGHT, "rate");
+        assert.notEqual(start, 0);
+        m.fade(45, 80);
+        moveTempo(m, "rightDeck", 10);
+        near(m.get(RIGHT, "rate"), start, "rate during the transition");
+        m.fade(80, 127);
+        m.advance(17000);
+        const middle = m.get(RIGHT, "rate") / start;
+        assert.ok(middle > 0.3 && middle < 0.7, `gradual return: ${middle}`);
+        moveTempo(m, "rightDeck", 10);
+        near(m.get(RIGHT, "rate") / start, middle, "locked fader");
+        m.advance(16000);
+        assert.equal(m.get(RIGHT, "rate"), 0);
     });
 }
 
-test("returning to the edge unlocks the monitor deck's tempo fader", () => {
+test("hard lock: a second stop event does not restart the return", () => {
     const m = createMapping({settings: {hardActiveDeckLock: true}});
     m.set(LEFT, "play", 1);
     m.set(RIGHT, "play", 1);
-    m.fade(0, 45);
-    m.fade(45, 0);
-    const synced = m.get(RIGHT, "rate");
-    moveTempo(m, "rightDeck", 20);
-    assert.notEqual(m.get(RIGHT, "rate"), synced);
+    m.fade(0, 127);
+    m.advance(17000);
+    m.set(LEFT, "play", 0);
+    m.advance(16000);
+    assert.equal(m.get(RIGHT, "rate"), 0);
+});
+
+test("hard lock with Sync Lock keeps the shared tempo", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true, smartSyncEnabledByDefault: false}});
+    m.set(LEFT, "play", 1);
+    m.set(RIGHT, "play", 1);
+    m.set(RIGHT, "rate", 0.2);
+    m.set(LEFT, "sync_mode", 2);
+    m.set(RIGHT, "sync_mode", 1);
+    m.fade(0, 127);
+    m.advance(40000);
+    near(m.get(RIGHT, "rate"), 0.2);
 });
 
 test("without hard lock the tempo fader controls the active deck", () => {

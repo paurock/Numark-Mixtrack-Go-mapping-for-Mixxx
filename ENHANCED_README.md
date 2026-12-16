@@ -105,7 +105,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Auto-play when a deck becomes active | Off | Start a loaded, stopped deck at its activation threshold |
 | Stop monitor deck at crossfader edge | Off | Stop the silent deck after the crossfader reaches 0% or 100% and the delay ends, then reset it to the original tempo of its track. Leaving the edge earlier cancels the stop |
 | Monitor deck stop delay | 2 s | 0 to 5 seconds. With 0, Smart Sync may be unable to align the beats after a very fast movement |
-| Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the favored playing deck. Protection switches at 15% and 85%. Hold PLAY for 2 s to stop the deck. Shift + jog still seeks. The tempo fader is ignored on the active playing deck and on a deck that Smart Sync has matched for the current transition |
+| Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the favored playing deck. Protection switches at 15% and 85%. Hold PLAY for 2 s to stop the deck. Shift + jog still seeks. The tempo fader is ignored on the active playing deck; the monitor deck stays free. After a transition, the new active deck returns to the original tempo of its track within 30 seconds, also after a manual tempo change |
 | Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |
 | STEMS buttons switch pad mode | Off | Left ACAPEL/INSTRU select Hot Cue/Loops; right ACAPEL/INSTRU select FX/Sampler |
