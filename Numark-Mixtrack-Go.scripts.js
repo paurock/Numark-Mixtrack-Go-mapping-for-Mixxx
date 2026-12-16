@@ -150,6 +150,9 @@ function crossedActivationSide(before, after, boundaries) {
     return null;
 }
 
+// With hard lock, holding PLAY this long stops the active deck.
+const PLAY_HOLD_STOP_MS = 1000;
+
 // Presses of one SYNC button closer together than this count as one series.
 const SYNC_SERIES_MS = 500;
 const SYNC_RESET_PRESSES = 3;
@@ -2001,7 +2004,7 @@ NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
                 this.longHoldHandled = false;
 
                 if (protectedPlaying()) {
-                    this.holdTimer = engine.beginTimer(2000, () => {
+                    this.holdTimer = engine.beginTimer(PLAY_HOLD_STOP_MS, () => {
                         this.holdTimer = 0;
                         if (!this.playHeld || !protectedPlaying()) return;
 

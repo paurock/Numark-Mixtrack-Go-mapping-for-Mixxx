@@ -236,6 +236,20 @@ test("without hard lock the tempo fader controls the active deck", () => {
     assert.notEqual(m.get(LEFT, "rate"), 0);
 });
 
+test("hard lock: holding PLAY for 1 second stops the active deck, a shorter press does not", () => {
+    const m = createMapping({settings: {hardActiveDeckLock: true}});
+    const button = m.mapping.leftDeck.playFadeButton;
+    m.set(LEFT, "play", 1);
+    button.input(0, 0, 127, 0x90);
+    m.advance(900);
+    button.input(0, 0, 0, 0x80);
+    m.advance(1000);
+    assert.equal(m.get(LEFT, "play"), 1);
+    button.input(0, 0, 127, 0x90);
+    m.advance(1050);
+    assert.equal(m.get(LEFT, "play"), 0);
+});
+
 const pressSync = (m, group, {times = 1, hold = 50, gap = 150} = {}) => {
     const channel = group === LEFT ? 0 : 1;
     for (let i = 0; i < times; i++) {
