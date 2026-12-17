@@ -103,7 +103,7 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
     // Top-level constants and functions are visible only inside the script context.
     const evaluate = expression => vm.runInContext(expression, context);
     const api = {
-        mapping, evaluate, get, set, triggers, timers,
+        mapping, evaluate, get, set, triggers, timers, connect: engine.makeConnection,
         synced: key => triggers.filter(t => t.key === key).map(t => t.group),
         advance: ms => {
             const end = time + ms;

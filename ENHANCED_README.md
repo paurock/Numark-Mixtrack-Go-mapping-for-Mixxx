@@ -110,6 +110,8 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |
 | STEMS buttons switch pad mode | Off | Left ACAPEL/INSTRU select Hot Cue/Loops; right ACAPEL/INSTRU select FX/Sampler |
 | Start playback on Hot Cue press | Off | Hot Cue pads also start playback |
+| Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue. Shift + pad always deletes immediately |
+| Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
 | Use color to highlight the playing track | Off | Temporarily changes the track color **in your library**. The original color is lost if the track is unloaded outside the controller while highlighted, or if Mixxx crashes |
 
 At either crossfader edge, headphone cue (PFL) switches to the silent deck, including when the crossfader is reversed in Mixxx.

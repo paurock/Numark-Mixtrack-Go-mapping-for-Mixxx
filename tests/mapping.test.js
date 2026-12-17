@@ -509,6 +509,80 @@ test("shutdown stops the timers of held pads, PLAY, LOAD and the browse encoder"
     assert.equal(m.timers.size, 0);
 });
 
+const holdToDelete = {hotcueHoldToDelete: true, hotcueDeleteHoldSeconds: 1};
+const padInput = (m, value, {pad = 1, shifted = false} = {}) => {
+    const note = m.mapping.controls[`pad${pad}`][0][1];
+    m.mapping.leftDeck.pads[pad - 1].input(0, shifted ? note + 8 : note, value);
+};
+// Count requests like Mixxx: only a change to a non-zero value is a request.
+const countRequests = (m, key) => {
+    const counter = {count: 0};
+    m.connect(LEFT, key, value => { if (value) counter.count++; });
+    return counter;
+};
+
+for (const seconds of [0.5, 1, 2]) {
+    test(`holding a Hot Cue pad for ${seconds} s deletes the Hot Cue once`, () => {
+        const m = createMapping({settings: {hotcueHoldToDelete: true, hotcueDeleteHoldSeconds: seconds}});
+        const cleared = countRequests(m, "hotcue_1_clear");
+        const jumped = countRequests(m, "hotcue_1_goto");
+        m.set(LEFT, "hotcue_1_status", 1);
+        padInput(m, 127);
+        assert.equal(jumped.count, 1);
+        m.advance(seconds * 1000 - 50);
+        assert.equal(cleared.count, 0);
+        m.advance(3000);
+        padInput(m, 0);
+        assert.equal(cleared.count, 1);
+    });
+}
+
+test("a short press, a new Hot Cue and the disabled option do not delete", () => {
+    for (const [settings, status, hold] of [[holdToDelete, 1, 900], [holdToDelete, 0, 3000], [{}, 1, 3000]]) {
+        const m = createMapping({settings});
+        const cleared = countRequests(m, "hotcue_1_clear");
+        m.set(LEFT, "hotcue_1_status", status);
+        padInput(m, 127);
+        if (status === 0) m.set(LEFT, "hotcue_1_status", 1);
+        m.advance(hold);
+        padInput(m, 0);
+        m.advance(3000);
+        assert.equal(cleared.count, 0);
+    }
+});
+
+test("a load, a mode change or a release with Shift cancels the deletion", () => {
+    for (const interrupt of [
+        m => { m.set(LEFT, "track_loaded", 0); m.set(LEFT, "track_loaded", 1); },
+        m => m.mapping.leftDeck.selectPadMode(1),
+        m => padInput(m, 0, {shifted: true}),
+    ]) {
+        const m = createMapping({settings: holdToDelete});
+        const cleared = countRequests(m, "hotcue_1_clear");
+        m.set(LEFT, "hotcue_1_status", 1);
+        padInput(m, 127);
+        m.advance(500);
+        interrupt(m);
+        m.advance(3000);
+        assert.equal(cleared.count, 0);
+    }
+});
+
+test("the same Hot Cue can be set and deleted repeatedly", () => {
+    const m = createMapping();
+    const set = countRequests(m, "hotcue_1_set");
+    const cleared = countRequests(m, "hotcue_1_clear");
+    for (let i = 0; i < 3; i++) {
+        m.set(LEFT, "hotcue_1_status", 0);
+        padInput(m, 127);
+        padInput(m, 0);
+        m.set(LEFT, "hotcue_1_status", 1);
+        padInput(m, 127, {shifted: true});
+        padInput(m, 0, {shifted: true});
+    }
+    assert.deepEqual([set.count, cleared.count], [3, 3]);
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

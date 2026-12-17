@@ -121,6 +121,17 @@
           When enabled, pressing an existing Hot Cue also starts playback.
         </description>
       </option>
+      <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
+        <description>
+          Holding the pad of an existing Hot Cue for the time below deletes it. The press itself still
+          jumps to the Hot Cue. Shift + pad always deletes immediately.
+        </description>
+      </option>
+      <option variable="hotcueDeleteHoldSeconds" label="Hot Cue delete hold time (seconds)" type="real" min="0.5" max="2" step="0.1" precision="1" default="1">
+        <description>
+          How long to hold the pad to delete a Hot Cue.
+        </description>
+      </option>
     </group>
     <group label="Loops">
       <option variable="loopPadSizesPreset" label="Loop pad sizes in loops mode (beats)" type="enum">

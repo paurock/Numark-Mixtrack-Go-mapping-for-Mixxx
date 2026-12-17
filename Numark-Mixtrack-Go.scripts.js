@@ -72,6 +72,8 @@ const SETTING_PARSERS = {
     monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
     hotcueStartsPlayback: booleanSetting(false),
+    hotcueHoldToDelete: booleanSetting(false),
+    hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     loopPadSizesPreset: numberSetting(0, 0, 6),
     playFadeDurationSeconds: numberSetting(1.5, 0, 10),
     vinylTransportEnabled: booleanSetting(false),
@@ -2197,10 +2199,10 @@ function createStems(deck, arePadsShowingStems) {
  */
 
 /**
- * Hot Cue mode: press sets or recalls a hotcue, Shift clears it.
+ * Hot Cue mode: press sets or recalls a hotcue. Shift, or an optional long press, deletes it.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
- * @returns {PadBehavior}
+ * @returns {PadBehavior & {release: () => void}}
  */
 function createHotcuePads(deck, isSelected) {
     const {group, index} = deck;
@@ -2213,19 +2215,28 @@ function createHotcuePads(deck, isSelected) {
             NumarkMixtrackGo.led.setPadShift(pad, level, index);
         });
     });
+    const holdTimers = PAD_NUMBERS.map(() => createTimer(engine));
     return {
         render: () => connections.forEach(connection => connection.trigger()),
+        release: () => holdTimers.forEach(timer => timer.stop()),
         input: (pad, pressed, shifted) => {
+            const hold = holdTimers[pad - 1];
+            hold.stop();
             if (!pressed) return;
             const hotcue = `hotcue_${pad}`;
+            const clear = () => pulseControl(group, `${hotcue}_clear`);
             if (shifted) {
-                engine.setValue(group, `${hotcue}_clear`, 1);
+                clear();
                 return;
             }
             const status = engine.getValue(group, `${hotcue}_status`);
             if (status === 0) {
-                engine.setValue(group, `${hotcue}_set`, 1);
-            } else if (status === 1) {
+                // Holding the pad after this must not delete the new hotcue.
+                pulseControl(group, `${hotcue}_set`);
+                return;
+            }
+            if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
+            if (status === 1) {
                 script.triggerControl(group,
                     `${hotcue}_${settings.hotcueStartsPlayback ? "gotoandplay" : "goto"}`);
             }
@@ -2415,9 +2426,10 @@ function createPadBank(deck) {
     };
     const stems = createStems(deck, isMode(PadMode.STEMS));
     const fx = createFxPads(deck, isMode(PadMode.FX));
+    const hotcues = createHotcuePads(deck, isMode(PadMode.HOTCUE));
     /** @type {Record<number, PadBehavior>} */
     const behaviors = {
-        [PadMode.HOTCUE]: createHotcuePads(deck, isMode(PadMode.HOTCUE)),
+        [PadMode.HOTCUE]: hotcues,
         [PadMode.LOOPS]: createLoopPads(deck, isMode(PadMode.LOOPS)),
         [PadMode.FX]: fx,
         [PadMode.SAMPLER]: createSamplerPads(deck, isMode(PadMode.SAMPLER)),
@@ -2446,7 +2458,8 @@ function createPadBank(deck) {
     return {
         stems, select, refreshModeLeds, modeLedRefresh,
         reset: () => select(PadMode.HOTCUE),
-        refreshHotcues: behaviors[PadMode.HOTCUE].render,
+        refreshHotcues: hotcues.render,
+        releaseHotcues: hotcues.release,
         clearEffects: () => {
             fx.release();
             PAD_NUMBERS.forEach(unit =>
@@ -2664,6 +2677,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
             NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
         }
         NumarkMixtrackGo.pitchRecovery.cancel(group);
+        padBank.releaseHotcues(); // a pad held during a load must not delete a hotcue of the new track
         padBank.stems.trackChanged(loaded);
         if (loaded) padBank.reset();
         led.set("load", loaded ? "bright" : "dim", deckIndex);
