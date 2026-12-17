@@ -609,6 +609,72 @@ for (const play of [0, 1]) {
     });
 }
 
+const deckAt = (m, position, play = 0) => {
+    for (const [key, value] of Object.entries({
+        track_samples: 20000000, play, playposition: position, hotcue_1_status: 1, hotcue_1_position: 1000000,
+    })) m.set(LEFT, key, value);
+    // Simulate the jump made by Mixxx.
+    m.connect(LEFT, "hotcue_1_goto", value => {
+        if (value) m.set(LEFT, "playposition", m.get(LEFT, "hotcue_1_position") / 20000000);
+    });
+};
+
+test("double press on a stopped deck moves the Hot Cue and returns to the new position", () => {
+    const m = createMapping({settings: {...doublePress, ...holdToDelete}});
+    const cleared = countRequests(m, "hotcue_1_clear");
+    deckAt(m, 0.5);
+    tapPad(m);
+    near(m.get(LEFT, "playposition"), 0.05, "the first press jumps");
+    assert.equal(m.get(LEFT, "hotcue_1_position"), 1000000);
+    m.advance(150);
+    padInput(m, 127);
+    m.advance(3000);
+    padInput(m, 0);
+    assert.equal(m.get(LEFT, "hotcue_1_position"), 10000000);
+    near(m.get(LEFT, "playposition"), 0.5);
+    assert.equal(cleared.count, 0, "holding the second press does not delete");
+});
+
+test("with Quantize the Hot Cue moves to the closest beat", () => {
+    const m = createMapping({settings: doublePress});
+    deckAt(m, 0.5);
+    m.set(LEFT, "quantize", 1);
+    m.set(LEFT, "beat_closest", 10004000);
+    tapPad(m);
+    m.set(LEFT, "beat_closest", 1000000);
+    tapPad(m);
+    assert.equal(m.get(LEFT, "hotcue_1_position"), 10004000);
+});
+
+for (const [name, {play = 0, type = 1, between = () => {}, settings = doublePress}] of Object.entries({
+    "a playing deck": {play: 1},
+    "a saved loop": {type: 4},
+    "slow presses": {between: m => m.advance(500)},
+    "another pad in between": {between: m => tapPad(m, {pad: 2})},
+    "the disabled option": {settings: {}},
+})) {
+    test(`double press does not move a Hot Cue: ${name}`, () => {
+        const m = createMapping({settings});
+        deckAt(m, 0.5, play);
+        m.set(LEFT, "hotcue_1_type", type);
+        tapPad(m);
+        between(m);
+        tapPad(m);
+        assert.equal(m.get(LEFT, "hotcue_1_position"), 1000000);
+    });
+}
+
+test("moving a Hot Cue undoes playback started by the first press", () => {
+    const m = createMapping({settings: {...doublePress, hotcueStartsPlayback: true}});
+    deckAt(m, 0);
+    m.connect(LEFT, "hotcue_1_gotoandplay", value => { if (value) m.set(LEFT, "play", 1); });
+    tapPad(m);
+    assert.equal(m.get(LEFT, "play"), 1);
+    tapPad(m);
+    assert.equal(m.get(LEFT, "play"), 0);
+    assert.equal(m.get(LEFT, "hotcue_1_position"), 2, "track start");
+});
+
 test("double-press option: a load between the presses cancels the double press", () => {
     const m = createMapping({settings: doublePress});
     const set = countRequests(m, "hotcue_1_set");

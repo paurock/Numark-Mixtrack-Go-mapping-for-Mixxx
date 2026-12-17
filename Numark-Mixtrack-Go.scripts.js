@@ -2200,9 +2200,49 @@ function createStems(deck, arePadsShowingStems) {
  * @property {() => void} [release] End actions that still run when the mode is left
  */
 
+// Value of hotcue_X_type for saved loops. Moving only their start would change the length.
+const HOTCUE_TYPE_LOOP = 4;
+
+/**
+ * Move an existing hotcue to the position of a stopped deck on a double press. The first press
+ * has already jumped to the hotcue, so the position before that jump is remembered.
+ * @param {DeckGroup} group
+ */
+function createHotcueMover(group) {
+    /** @type {number | null} Position in engine samples */
+    let target = null;
+    return {
+        /** @param {string} hotcue Control prefix, for example hotcue_1 */
+        remember: hotcue => {
+            target = null;
+            if (engine.getValue(group, "play") === 1 ||
+                engine.getValue(group, `${hotcue}_type`) === HOTCUE_TYPE_LOOP) return;
+            const beat = engine.getValue(group, "beat_closest");
+            target = engine.getValue(group, "quantize") === 1 && beat >= 0 ? beat
+                : engine.getValue(group, "playposition") * engine.getValue(group, "track_samples");
+        },
+        /**
+         * @param {string} hotcue
+         * @returns {boolean} False when the first press did not find a movable hotcue
+         */
+        move: hotcue => {
+            if (target === null) return false;
+            // Mixxx rejects the very start of the track, so use the next frame.
+            engine.setValue(group, `${hotcue}_position`, Math.max(2, target));
+            // The first press may have started playback.
+            if (engine.getValue(group, "play") === 1) engine.setValue(group, "play", 0);
+            engine.setValue(group, "playposition",
+                clamp(target / engine.getValue(group, "track_samples"), 0, 1));
+            target = null;
+            return true;
+        },
+        forget: () => { target = null; },
+    };
+}
+
 /**
  * Hot Cue mode: press sets or recalls a hotcue. Shift, or an optional long press, deletes it.
- * Optionally, setting a hotcue needs a double press.
+ * Optionally, setting a hotcue needs a double press, which also moves it on a stopped deck.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2220,16 +2260,17 @@ function createHotcuePads(deck, isSelected) {
     });
     const holdTimers = PAD_NUMBERS.map(() => createTimer(engine));
     const doublePressTimers = PAD_NUMBERS.map(() => createTimer(engine));
+    const mover = createHotcueMover(group);
     /**
-     * @param {number} pad Pad without a hotcue
-     * @returns {boolean} This press may set the hotcue
+     * @param {number} pad
+     * @returns {boolean} This is the second of two quick presses on the same pad
      */
-    const confirmSet = pad => {
-        if (!settings.hotcueDoublePressToSet) return true;
+    const isDoublePress = pad => {
         const timer = doublePressTimers[pad - 1];
-        if (timer.isRunning()) return true;
-        timer.once(settings.hotcueDoublePressSeconds * 1000, () => {});
-        return false;
+        const second = timer.isRunning();
+        doublePressTimers.forEach(other => other.stop());
+        if (!second) timer.once(settings.hotcueDoublePressSeconds * 1000, () => {});
+        return second;
     };
     return {
         render: () => connections.forEach(connection => connection.trigger()),
@@ -2246,13 +2287,17 @@ function createHotcuePads(deck, isSelected) {
                 return;
             }
             const status = engine.getValue(group, `${hotcue}_status`);
+            const needsDoublePress = settings.hotcueDoublePressToSet;
+            const second = needsDoublePress && isDoublePress(pad);
             if (status === 0) {
-                if (!confirmSet(pad)) return;
-                doublePressTimers[pad - 1].stop();
+                mover.forget();
+                if (needsDoublePress && !second) return;
                 // Holding the pad after this must not delete the new hotcue.
                 pulseControl(group, `${hotcue}_set`);
                 return;
             }
+            if (second && mover.move(hotcue)) return;
+            if (needsDoublePress) mover.remember(hotcue);
             if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
             if (status === 1) {
                 script.triggerControl(group,

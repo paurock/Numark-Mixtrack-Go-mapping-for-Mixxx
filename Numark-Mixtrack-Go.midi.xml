@@ -136,7 +136,8 @@
         <description>
           A single press on an empty pad does nothing and a double press sets a Hot Cue at the
           position of the second press, whether the track is playing or stopped.
-          Pressing the pad of an existing Hot Cue always jumps to it.
+          Pressing the pad of an existing Hot Cue jumps to it. While the track is stopped, a double
+          press moves the Hot Cue to the position before the first press. Saved loops are not moved.
         </description>
       </option>
       <option variable="hotcueDoublePressSeconds" label="Hot Cue double-press time (seconds)" type="real" min="0.2" max="1" step="0.1" precision="1" default="0.4">
