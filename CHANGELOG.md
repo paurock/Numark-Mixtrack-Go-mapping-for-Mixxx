@@ -15,6 +15,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Smart Sync, configurable active-deck thresholds, Auto-play, Hard Active Deck Lock, Vinyl Start/Stop and deck cloning; see the enhanced guide.
 - Optional deletion of a Hot Cue by holding its pad for 0.5 to 2 seconds (default 1; off by default).
 - Optional double press to set a Hot Cue, or to move an existing one on a stopped deck, with a configurable time of 0.2 to 1 second (default 0.4; off by default).
+- Optional start of Auto Next tracks from Hot Cue 1 (off by default).
 - Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.
 
 ## Fixed

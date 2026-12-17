@@ -521,6 +521,14 @@ const countRequests = (m, key) => {
     return counter;
 };
 
+// Replace the track like Mixxx: track_loaded stays 1, and track_samples is reset and set again.
+const loadTrack = (m, {hotcue = 0} = {}) => {
+    m.set(LEFT, "track_samples", -1);
+    m.set(LEFT, "hotcue_1_status", hotcue);
+    m.set(LEFT, "duration", m.get(LEFT, "duration") + 10);
+    m.set(LEFT, "track_samples", 20000000);
+};
+
 for (const seconds of [0.5, 1, 2]) {
     test(`holding a Hot Cue pad for ${seconds} s deletes the Hot Cue once`, () => {
         const m = createMapping({settings: {hotcueHoldToDelete: true, hotcueDeleteHoldSeconds: seconds}});
@@ -553,7 +561,7 @@ test("a short press, a new Hot Cue and the disabled option do not delete", () =>
 
 test("a load, a mode change or a release with Shift cancels the deletion", () => {
     for (const interrupt of [
-        m => { m.set(LEFT, "track_loaded", 0); m.set(LEFT, "track_loaded", 1); },
+        m => loadTrack(m),
         m => m.mapping.leftDeck.selectPadMode(1),
         m => padInput(m, 0, {shifted: true}),
     ]) {
@@ -680,8 +688,7 @@ test("double-press option: a load between the presses cancels the double press",
     const set = countRequests(m, "hotcue_1_set");
     m.set(LEFT, "play", 1);
     tapPad(m);
-    m.set(LEFT, "track_loaded", 0);
-    m.set(LEFT, "track_loaded", 1);
+    loadTrack(m);
     tapPad(m);
     assert.equal(set.count, 0);
 });
@@ -716,6 +723,67 @@ test("the same Hot Cue can be set and deleted repeatedly", () => {
         padInput(m, 0, {shifted: true});
     }
     assert.deepEqual([set.count, cleared.count], [3, 3]);
+});
+
+const endTrack = (m, {delay = 3} = {}) => {
+    m.set(LEFT, "play", 1);
+    m.set(LEFT, "playposition", 0.999);
+    m.advance(500);
+    m.set(LEFT, "play", 0);
+    m.advance(delay * 1000 + 300);
+};
+const autoNext = {autoNextLeftDeck: true, autoNextFromFirstHotcue: true};
+const countStarts = m => ({
+    load: countRequests(m, "LoadSelectedTrack"),
+    loadAndPlay: countRequests(m, "LoadSelectedTrackAndPlay"),
+    fromHotcue: countRequests(m, "hotcue_1_gotoandplay"),
+});
+const counts = starts => Object.values(starts).map(counter => counter.count);
+
+for (const hotcue of [1, 0]) {
+    test(`Auto Next starts from Hot Cue 1 if it exists (exists=${hotcue})`, () => {
+        const m = createMapping({settings: autoNext});
+        const starts = countStarts(m);
+        m.set(LEFT, "hotcue_1_status", 1 - hotcue); // the old track must not decide
+        endTrack(m);
+        assert.deepEqual(counts(starts), [1, 0, 0], "loads without playing");
+        m.advance(2000);
+        assert.deepEqual([starts.fromHotcue.count, m.get(LEFT, "play")], [0, 0], "waits for the track");
+        loadTrack(m, {hotcue});
+        m.advance(300);
+        assert.equal(starts.fromHotcue.count, hotcue);
+        assert.equal(m.get(LEFT, "play"), 1 - hotcue, "without the hotcue, plays as usual");
+    });
+}
+
+test("Auto Next without the Hot Cue option loads and plays as before", () => {
+    const m = createMapping({settings: {autoNextLeftDeck: true}});
+    const starts = countStarts(m);
+    endTrack(m);
+    loadTrack(m, {hotcue: 1});
+    m.advance(1000);
+    assert.deepEqual(counts(starts), [0, 1, 0]);
+});
+
+test("Auto Next does not start a track loaded by hand, too late or over another deck", () => {
+    for (const before of [
+        m => m.mapping.leftDeck.loadButton.input(0, 0, 127, 0x90),
+        m => m.advance(11000),
+        m => m.set(RIGHT, "play", 1),
+    ]) {
+        const m = createMapping({settings: autoNext});
+        const starts = countStarts(m);
+        endTrack(m);
+        before(m);
+        loadTrack(m, {hotcue: 1});
+        m.advance(500);
+        assert.deepEqual([starts.fromHotcue.count, m.get(LEFT, "play")], [0, 0]);
+    }
+    const m = createMapping({settings: autoNext});
+    const starts = countStarts(m);
+    loadTrack(m, {hotcue: 1});
+    m.advance(500);
+    assert.deepEqual(counts(starts), [0, 0, 0]);
 });
 
 test("track highlight is off by default", () => {

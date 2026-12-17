@@ -227,6 +227,12 @@
           Set 0 to start without an intentional delay.
         </description>
       </option>
+      <option variable="autoNextFromFirstHotcue" label="Start Auto Next tracks from Hot Cue 1" type="boolean" default="false">
+        <description>
+          Auto Next starts the loaded track from Hot Cue 1. A track without Hot Cue 1 starts as usual.
+          Tracks loaded by hand are not affected.
+        </description>
+      </option>
     </group>
     <group label="Initial LEDs state">
       <option variable="initialLEDSettingDelay" label="Initial LEDs Setting Delay" type="integer" min="1" max="5" step="1" default="1">

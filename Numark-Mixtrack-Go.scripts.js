@@ -86,6 +86,7 @@ const SETTING_PARSERS = {
     autoNextLeftDeck: booleanSetting(false),
     autoNextRightDeck: booleanSetting(false),
     autoNextDelaySeconds: numberSetting(3, 0, 30),
+    autoNextFromFirstHotcue: booleanSetting(false),
     initialLEDSettingDelay: numberSetting(1, 1, 5),
 };
 
@@ -160,6 +161,10 @@ const PLAY_HOLD_STOP_MS = 1000;
 // Presses of one SYNC button closer together than this count as one series.
 const SYNC_SERIES_MS = 500;
 const SYNC_RESET_PRESSES = 3;
+// Auto Next gives up starting a track that has not loaded within this time.
+const AUTO_NEXT_LOAD_TIMEOUT_MS = 10000;
+// Mixxx loads the hotcues of a track just after it reports the track length.
+const HOTCUES_LOADED_MS = 150;
 // Align the phase again when a started deck has been running for a moment.
 const PHASE_CONFIRM_MS = 300;
 
@@ -761,6 +766,8 @@ NumarkMixtrackGo.autoNext = {
             endToleranceSeconds: 1.5,
             monitorTimer: createTimer(engine),
             pendingTimer: createTimer(engine),
+            // Runs while a track loaded by Auto Next waits to be started.
+            startTimer: createTimer(engine),
             inhibitManualStop: false,
             wasPlaying: false,
             nearEndWhilePlaying: false,
@@ -768,6 +775,7 @@ NumarkMixtrackGo.autoNext = {
 
             cancelPending: function() {
                 this.pendingTimer.stop();
+                this.startTimer.stop();
             },
 
             // A deliberate stop near the end of a track must not start the next one.
@@ -780,11 +788,47 @@ NumarkMixtrackGo.autoNext = {
 
             init: function() {
                 this.monitorTimer.every(this.pollMs, () => this.check());
+                // track_loaded does not change when a loaded track is replaced. track_samples
+                // is always reset first and set again when the new track is ready.
+                engine.makeConnection(this.group, "track_samples", samples => {
+                    if (samples > 0 && this.startTimer.isRunning()) {
+                        this.startTimer.once(HOTCUES_LOADED_MS, () => this.startLoadedTrack());
+                    }
+                });
             },
 
             shutdown: function() {
                 this.cancelPending();
                 this.monitorTimer.stop();
+            },
+
+            isOtherDeckPlaying: function() {
+                const otherGroup = DECK_GROUPS[2 - this.deckNumber];
+                return engine.getValue(otherGroup, "track_loaded") === 1 &&
+                    engine.getValue(otherGroup, "play") === 1;
+            },
+
+            startLoadedTrack: function() {
+                if (engine.getValue(this.group, "track_loaded") !== 1 ||
+                    engine.getValue(this.group, "play") !== 0 || this.isOtherDeckPlaying()) return;
+                if (engine.getValue(this.group, "hotcue_1_status") !== 0) {
+                    pulseControl(this.group, "hotcue_1_gotoandplay");
+                } else {
+                    engine.setValue(this.group, "play", 1);
+                }
+            },
+
+            loadNext: function() {
+                script.triggerControl("[Playlist]", "SelectNextTrack");
+                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(this.group);
+                if (settings.autoNextFromFirstHotcue) {
+                    this.startTimer.once(AUTO_NEXT_LOAD_TIMEOUT_MS, () => {
+                        console.log("Mixtrack Go Auto Next: deck " + this.deckNumber + " track did not load");
+                    });
+                    script.triggerControl(this.group, "LoadSelectedTrack");
+                } else {
+                    script.triggerControl(this.group, "LoadSelectedTrackAndPlay");
+                }
             },
 
             schedule: function(duration) {
@@ -805,10 +849,7 @@ NumarkMixtrackGo.autoNext = {
                             " cancelled due to state change");
                         return;
                     }
-                    const otherGroup = deck.deckNumber === 1 ?
-                        "[Channel2]" : "[Channel1]";
-                    if (engine.getValue(otherGroup, "track_loaded") === 1 &&
-                        engine.getValue(otherGroup, "play") === 1) {
+                    if (deck.isOtherDeckPlaying()) {
                         console.log("Mixtrack Go Auto Next: deck " + deck.deckNumber +
                             " skipped because the other deck is playing");
                         deck.wasPlaying = false;
@@ -818,9 +859,7 @@ NumarkMixtrackGo.autoNext = {
                     deck.wasPlaying = false;
                     console.log("Mixtrack Go Auto Next: loading next library track on deck " +
                         deck.deckNumber);
-                    script.triggerControl("[Playlist]", "SelectNextTrack");
-                    NumarkMixtrackGo.mainTrackHighlight.beforeReplace(deck.group);
-                    script.triggerControl(deck.group, "LoadSelectedTrackAndPlay");
+                    deck.loadNext();
                 });
             },
 
@@ -2740,11 +2779,13 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
             NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
         }
         NumarkMixtrackGo.pitchRecovery.cancel(group);
-        padBank.releaseHotcues(); // a pad held during a load must not delete a hotcue of the new track
         padBank.stems.trackChanged(loaded);
         if (loaded) padBank.reset();
         led.set("load", loaded ? "bright" : "dim", deckIndex);
     });
+    // A pad held during a load must not delete a hotcue of the new track. Unlike track_loaded,
+    // track_samples also changes when a loaded track is replaced.
+    engine.makeConnection(group, "track_samples", padBank.releaseHotcues);
     const leds = createDeckLeds(deck);
     this.pflButton = leds.pflButton;
 
