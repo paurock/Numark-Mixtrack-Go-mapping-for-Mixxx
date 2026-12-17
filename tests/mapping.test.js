@@ -575,32 +575,27 @@ const tapPad = (m, options) => {
     padInput(m, 0, options);
 };
 
-test("double-press option: a playing deck sets a Hot Cue only on a quick double press", () => {
-    const m = createMapping({settings: doublePress});
-    const set = countRequests(m, "hotcue_1_set");
-    const setSecondPad = countRequests(m, "hotcue_2_set");
-    m.set(LEFT, "play", 1);
-    tapPad(m);
-    m.advance(500);
-    assert.equal(set.count, 0, "single press");
-    tapPad(m);
-    m.advance(500);
-    assert.equal(set.count, 0, "slow second press");
-    tapPad(m, {pad: 2});
-    assert.deepEqual([set.count, setSecondPad.count], [0, 0], "another pad");
-    m.advance(500);
-    tapPad(m);
-    m.advance(200);
-    tapPad(m);
-    assert.equal(set.count, 1, "double press");
-});
-
-test("double-press option: a stopped deck sets a Hot Cue on a single press", () => {
-    const m = createMapping({settings: doublePress});
-    const set = countRequests(m, "hotcue_1_set");
-    tapPad(m);
-    assert.equal(set.count, 1);
-});
+for (const play of [0, 1]) {
+    test(`double-press option: only a quick double press sets a Hot Cue (play=${play})`, () => {
+        const m = createMapping({settings: doublePress});
+        const set = countRequests(m, "hotcue_1_set");
+        const setSecondPad = countRequests(m, "hotcue_2_set");
+        m.set(LEFT, "play", play);
+        tapPad(m);
+        m.advance(500);
+        assert.equal(set.count, 0, "single press");
+        tapPad(m);
+        m.advance(500);
+        assert.equal(set.count, 0, "slow second press");
+        tapPad(m, {pad: 2});
+        assert.deepEqual([set.count, setSecondPad.count], [0, 0], "another pad");
+        m.advance(500);
+        tapPad(m);
+        m.advance(200);
+        tapPad(m);
+        assert.equal(set.count, 1, "double press");
+    });
+}
 
 for (const play of [0, 1]) {
     test(`double-press option: an existing Hot Cue is recalled by a single press (play=${play})`, () => {

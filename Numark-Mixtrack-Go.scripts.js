@@ -2202,7 +2202,7 @@ function createStems(deck, arePadsShowingStems) {
 
 /**
  * Hot Cue mode: press sets or recalls a hotcue. Shift, or an optional long press, deletes it.
- * Optionally, a playing deck needs a double press to set a hotcue.
+ * Optionally, setting a hotcue needs a double press.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2225,7 +2225,7 @@ function createHotcuePads(deck, isSelected) {
      * @returns {boolean} This press may set the hotcue
      */
     const confirmSet = pad => {
-        if (!settings.hotcueDoublePressToSet || engine.getValue(group, "play") !== 1) return true;
+        if (!settings.hotcueDoublePressToSet) return true;
         const timer = doublePressTimers[pad - 1];
         if (timer.isRunning()) return true;
         timer.once(settings.hotcueDoublePressSeconds * 1000, () => {});

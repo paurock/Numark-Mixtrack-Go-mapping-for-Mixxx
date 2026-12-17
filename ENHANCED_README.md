@@ -112,7 +112,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Start playback on Hot Cue press | Off | Hot Cue pads also start playback |
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
-| Double-press to set a Hot Cue while playing | Off | On a playing deck, a single press on an empty pad does nothing and a double press sets a Hot Cue at the second press. On a stopped deck, a single press sets it. Existing Hot Cues work as usual |
+| Double-press to set a Hot Cue | Off | A single press on an empty pad does nothing and a double press sets a Hot Cue at the second press, on a playing or stopped deck. Existing Hot Cues work as usual |
 | Hot Cue double-press time | 0.4 s | Longest time between the presses, 0.2 to 1 second in 0.1 s steps |
 | Use color to highlight the playing track | Off | Temporarily changes the track color **in your library**. The original color is lost if the track is unloaded outside the controller while highlighted, or if Mixxx crashes |
 
