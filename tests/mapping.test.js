@@ -576,38 +576,48 @@ test("a load, a mode change or a release with Shift cancels the deletion", () =>
     }
 });
 
-const doublePress = {hotcueDoublePressToSet: true, hotcueDoublePressSeconds: 0.4};
 const tapPad = (m, options) => {
     padInput(m, 127, options);
     m.advance(50);
     padInput(m, 0, options);
 };
 
-for (const play of [0, 1]) {
-    test(`double-press option: only a quick double press sets a Hot Cue (play=${play})`, () => {
-        const m = createMapping({settings: doublePress});
-        const set = countRequests(m, "hotcue_1_set");
-        const setSecondPad = countRequests(m, "hotcue_2_set");
-        m.set(LEFT, "play", play);
-        tapPad(m);
-        m.advance(500);
-        assert.equal(set.count, 0, "single press");
-        tapPad(m);
-        m.advance(500);
-        assert.equal(set.count, 0, "slow second press");
-        tapPad(m, {pad: 2});
-        assert.deepEqual([set.count, setSecondPad.count], [0, 0], "another pad");
-        m.advance(500);
-        tapPad(m);
-        m.advance(200);
-        tapPad(m);
-        assert.equal(set.count, 1, "double press");
-    });
-}
+test("on a stopped deck only a quick double press sets a Hot Cue", () => {
+    const m = createMapping();
+    const set = countRequests(m, "hotcue_1_set");
+    const setSecondPad = countRequests(m, "hotcue_2_set");
+    tapPad(m);
+    m.advance(500);
+    assert.equal(set.count, 0, "single press");
+    tapPad(m);
+    m.advance(500);
+    assert.equal(set.count, 0, "slow second press");
+    tapPad(m, {pad: 2});
+    assert.deepEqual([set.count, setSecondPad.count], [0, 0], "another pad");
+    m.advance(500);
+    tapPad(m);
+    m.advance(200);
+    tapPad(m);
+    assert.equal(set.count, 1, "double press");
+});
+
+test("on a playing deck a single press sets a Hot Cue and the next press recalls it", () => {
+    const m = createMapping();
+    const set = countRequests(m, "hotcue_1_set");
+    const jumped = countRequests(m, "hotcue_1_goto");
+    m.set(LEFT, "play", 1);
+    tapPad(m);
+    assert.equal(set.count, 1);
+    m.set(LEFT, "hotcue_1_status", 1);
+    m.set(LEFT, "hotcue_1_position", 1000000);
+    tapPad(m);
+    assert.deepEqual([set.count, jumped.count], [1, 1]);
+    assert.equal(m.get(LEFT, "hotcue_1_position"), 1000000);
+});
 
 for (const play of [0, 1]) {
-    test(`double-press option: an existing Hot Cue is recalled by a single press (play=${play})`, () => {
-        const m = createMapping({settings: doublePress});
+    test(`an existing Hot Cue is recalled by a single press (play=${play})`, () => {
+        const m = createMapping();
         const set = countRequests(m, "hotcue_1_set");
         const jumped = countRequests(m, "hotcue_1_goto");
         m.set(LEFT, "play", play);
@@ -628,7 +638,7 @@ const deckAt = (m, position, play = 0) => {
 };
 
 test("double press on a stopped deck moves the Hot Cue and returns to the new position", () => {
-    const m = createMapping({settings: {...doublePress, ...holdToDelete}});
+    const m = createMapping({settings: holdToDelete});
     const cleared = countRequests(m, "hotcue_1_clear");
     deckAt(m, 0.5);
     tapPad(m);
@@ -644,7 +654,7 @@ test("double press on a stopped deck moves the Hot Cue and returns to the new po
 });
 
 test("with Quantize the Hot Cue moves to the closest beat", () => {
-    const m = createMapping({settings: doublePress});
+    const m = createMapping();
     deckAt(m, 0.5);
     m.set(LEFT, "quantize", 1);
     m.set(LEFT, "beat_closest", 10004000);
@@ -654,15 +664,14 @@ test("with Quantize the Hot Cue moves to the closest beat", () => {
     assert.equal(m.get(LEFT, "hotcue_1_position"), 10004000);
 });
 
-for (const [name, {play = 0, type = 1, between = () => {}, settings = doublePress}] of Object.entries({
+for (const [name, {play = 0, type = 1, between = () => {}}] of Object.entries({
     "a playing deck": {play: 1},
     "a saved loop": {type: 4},
     "slow presses": {between: m => m.advance(500)},
     "another pad in between": {between: m => tapPad(m, {pad: 2})},
-    "the disabled option": {settings: {}},
 })) {
     test(`double press does not move a Hot Cue: ${name}`, () => {
-        const m = createMapping({settings});
+        const m = createMapping();
         deckAt(m, 0.5, play);
         m.set(LEFT, "hotcue_1_type", type);
         tapPad(m);
@@ -673,7 +682,7 @@ for (const [name, {play = 0, type = 1, between = () => {}, settings = doublePres
 }
 
 test("moving a Hot Cue undoes playback started by the first press", () => {
-    const m = createMapping({settings: {...doublePress, hotcueStartsPlayback: true}});
+    const m = createMapping({settings: {hotcueStartsPlayback: true}});
     deckAt(m, 0);
     m.connect(LEFT, "hotcue_1_gotoandplay", value => { if (value) m.set(LEFT, "play", 1); });
     tapPad(m);
@@ -683,10 +692,9 @@ test("moving a Hot Cue undoes playback started by the first press", () => {
     assert.equal(m.get(LEFT, "hotcue_1_position"), 2, "track start");
 });
 
-test("double-press option: a load between the presses cancels the double press", () => {
-    const m = createMapping({settings: doublePress});
+test("a load between the presses cancels the double press", () => {
+    const m = createMapping();
     const set = countRequests(m, "hotcue_1_set");
-    m.set(LEFT, "play", 1);
     tapPad(m);
     loadTrack(m);
     tapPad(m);
@@ -694,10 +702,9 @@ test("double-press option: a load between the presses cancels the double press",
 });
 
 test("double press to set and hold to delete work together", () => {
-    const m = createMapping({settings: {...doublePress, ...holdToDelete}});
+    const m = createMapping({settings: holdToDelete});
     const set = countRequests(m, "hotcue_1_set");
     const cleared = countRequests(m, "hotcue_1_clear");
-    m.set(LEFT, "play", 1);
     tapPad(m);
     padInput(m, 127);
     m.set(LEFT, "hotcue_1_status", 1);
@@ -712,6 +719,7 @@ test("double press to set and hold to delete work together", () => {
 
 test("the same Hot Cue can be set and deleted repeatedly", () => {
     const m = createMapping();
+    m.set(LEFT, "play", 1);
     const set = countRequests(m, "hotcue_1_set");
     const cleared = countRequests(m, "hotcue_1_clear");
     for (let i = 0; i < 3; i++) {

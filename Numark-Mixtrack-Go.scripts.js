@@ -74,7 +74,6 @@ const SETTING_PARSERS = {
     hotcueStartsPlayback: booleanSetting(false),
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
-    hotcueDoublePressToSet: booleanSetting(false),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
     loopPadSizesPreset: numberSetting(0, 0, 6),
     playFadeDurationSeconds: numberSetting(1.5, 0, 10),
@@ -2281,7 +2280,7 @@ function createHotcueMover(group) {
 
 /**
  * Hot Cue mode: press sets or recalls a hotcue. Shift, or an optional long press, deletes it.
- * Optionally, setting a hotcue needs a double press, which also moves it on a stopped deck.
+ * On a stopped deck, setting a hotcue needs a double press, which also moves an existing one.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2326,17 +2325,16 @@ function createHotcuePads(deck, isSelected) {
                 return;
             }
             const status = engine.getValue(group, `${hotcue}_status`);
-            const needsDoublePress = settings.hotcueDoublePressToSet;
-            const second = needsDoublePress && isDoublePress(pad);
+            const second = isDoublePress(pad);
             if (status === 0) {
                 mover.forget();
-                if (needsDoublePress && !second) return;
+                if (!second && engine.getValue(group, "play") !== 1) return;
                 // Holding the pad after this must not delete the new hotcue.
                 pulseControl(group, `${hotcue}_set`);
                 return;
             }
             if (second && mover.move(hotcue)) return;
-            if (needsDoublePress) mover.remember(hotcue);
+            mover.remember(hotcue);
             if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
             if (status === 1) {
                 script.triggerControl(group,
