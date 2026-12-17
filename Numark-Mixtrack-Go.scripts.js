@@ -74,6 +74,8 @@ const SETTING_PARSERS = {
     hotcueStartsPlayback: booleanSetting(false),
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
+    hotcueDoublePressToSet: booleanSetting(false),
+    hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
     loopPadSizesPreset: numberSetting(0, 0, 6),
     playFadeDurationSeconds: numberSetting(1.5, 0, 10),
     vinylTransportEnabled: booleanSetting(false),
@@ -2200,6 +2202,7 @@ function createStems(deck, arePadsShowingStems) {
 
 /**
  * Hot Cue mode: press sets or recalls a hotcue. Shift, or an optional long press, deletes it.
+ * Optionally, a playing deck needs a double press to set a hotcue.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2216,9 +2219,21 @@ function createHotcuePads(deck, isSelected) {
         });
     });
     const holdTimers = PAD_NUMBERS.map(() => createTimer(engine));
+    const doublePressTimers = PAD_NUMBERS.map(() => createTimer(engine));
+    /**
+     * @param {number} pad Pad without a hotcue
+     * @returns {boolean} This press may set the hotcue
+     */
+    const confirmSet = pad => {
+        if (!settings.hotcueDoublePressToSet || engine.getValue(group, "play") !== 1) return true;
+        const timer = doublePressTimers[pad - 1];
+        if (timer.isRunning()) return true;
+        timer.once(settings.hotcueDoublePressSeconds * 1000, () => {});
+        return false;
+    };
     return {
         render: () => connections.forEach(connection => connection.trigger()),
-        release: () => holdTimers.forEach(timer => timer.stop()),
+        release: () => [...holdTimers, ...doublePressTimers].forEach(timer => timer.stop()),
         input: (pad, pressed, shifted) => {
             const hold = holdTimers[pad - 1];
             hold.stop();
@@ -2226,11 +2241,14 @@ function createHotcuePads(deck, isSelected) {
             const hotcue = `hotcue_${pad}`;
             const clear = () => pulseControl(group, `${hotcue}_clear`);
             if (shifted) {
+                doublePressTimers[pad - 1].stop();
                 clear();
                 return;
             }
             const status = engine.getValue(group, `${hotcue}_status`);
             if (status === 0) {
+                if (!confirmSet(pad)) return;
+                doublePressTimers[pad - 1].stop();
                 // Holding the pad after this must not delete the new hotcue.
                 pulseControl(group, `${hotcue}_set`);
                 return;

@@ -568,6 +568,80 @@ test("a load, a mode change or a release with Shift cancels the deletion", () =>
     }
 });
 
+const doublePress = {hotcueDoublePressToSet: true, hotcueDoublePressSeconds: 0.4};
+const tapPad = (m, options) => {
+    padInput(m, 127, options);
+    m.advance(50);
+    padInput(m, 0, options);
+};
+
+test("double-press option: a playing deck sets a Hot Cue only on a quick double press", () => {
+    const m = createMapping({settings: doublePress});
+    const set = countRequests(m, "hotcue_1_set");
+    const setSecondPad = countRequests(m, "hotcue_2_set");
+    m.set(LEFT, "play", 1);
+    tapPad(m);
+    m.advance(500);
+    assert.equal(set.count, 0, "single press");
+    tapPad(m);
+    m.advance(500);
+    assert.equal(set.count, 0, "slow second press");
+    tapPad(m, {pad: 2});
+    assert.deepEqual([set.count, setSecondPad.count], [0, 0], "another pad");
+    m.advance(500);
+    tapPad(m);
+    m.advance(200);
+    tapPad(m);
+    assert.equal(set.count, 1, "double press");
+});
+
+test("double-press option: a stopped deck sets a Hot Cue on a single press", () => {
+    const m = createMapping({settings: doublePress});
+    const set = countRequests(m, "hotcue_1_set");
+    tapPad(m);
+    assert.equal(set.count, 1);
+});
+
+for (const play of [0, 1]) {
+    test(`double-press option: an existing Hot Cue is recalled by a single press (play=${play})`, () => {
+        const m = createMapping({settings: doublePress});
+        const set = countRequests(m, "hotcue_1_set");
+        const jumped = countRequests(m, "hotcue_1_goto");
+        m.set(LEFT, "play", play);
+        m.set(LEFT, "hotcue_1_status", 1);
+        tapPad(m);
+        assert.deepEqual([set.count, jumped.count, m.get(LEFT, "play")], [0, 1, play]);
+    });
+}
+
+test("double-press option: a load between the presses cancels the double press", () => {
+    const m = createMapping({settings: doublePress});
+    const set = countRequests(m, "hotcue_1_set");
+    m.set(LEFT, "play", 1);
+    tapPad(m);
+    m.set(LEFT, "track_loaded", 0);
+    m.set(LEFT, "track_loaded", 1);
+    tapPad(m);
+    assert.equal(set.count, 0);
+});
+
+test("double press to set and hold to delete work together", () => {
+    const m = createMapping({settings: {...doublePress, ...holdToDelete}});
+    const set = countRequests(m, "hotcue_1_set");
+    const cleared = countRequests(m, "hotcue_1_clear");
+    m.set(LEFT, "play", 1);
+    tapPad(m);
+    padInput(m, 127);
+    m.set(LEFT, "hotcue_1_status", 1);
+    m.advance(3000);
+    padInput(m, 0);
+    assert.deepEqual([set.count, cleared.count], [1, 0]);
+    padInput(m, 127);
+    m.advance(1100);
+    padInput(m, 0);
+    assert.equal(cleared.count, 1);
+});
+
 test("the same Hot Cue can be set and deleted repeatedly", () => {
     const m = createMapping();
     const set = countRequests(m, "hotcue_1_set");

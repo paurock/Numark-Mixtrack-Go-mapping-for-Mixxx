@@ -132,6 +132,18 @@
           How long to hold the pad to delete a Hot Cue.
         </description>
       </option>
+      <option variable="hotcueDoublePressToSet" label="Double-press to set a Hot Cue while playing" type="boolean" default="false">
+        <description>
+          While the track is playing, a single press on an empty pad does nothing and a double press
+          sets a Hot Cue at the position of the second press. While the track is stopped, a single
+          press sets it. Pressing the pad of an existing Hot Cue always jumps to it.
+        </description>
+      </option>
+      <option variable="hotcueDoublePressSeconds" label="Hot Cue double-press time (seconds)" type="real" min="0.2" max="1" step="0.1" precision="1" default="0.4">
+        <description>
+          Longest time between the two presses.
+        </description>
+      </option>
     </group>
     <group label="Loops">
       <option variable="loopPadSizesPreset" label="Loop pad sizes in loops mode (beats)" type="enum">
