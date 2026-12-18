@@ -22,6 +22,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.
 
 ## Fixed
+- The last 3 steps at each end of the crossfader count as the edge. A fader that stopped short of the end did not stop the monitor deck, so the next transition did not start it again from Hot Cue 1.
 - Sampler levels are set with the gain knob shown in Mixxx, and the level of each of the eight slots is configurable and applied again when a sample is loaded. The mapping previously lowered a hidden volume control, which the skins did not show and the gain knob could not undo.
 - Setting or deleting the same Hot Cue again works. Mixxx ignored the second request because the mapping did not reset the control.
 - Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.

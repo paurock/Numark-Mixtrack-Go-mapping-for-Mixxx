@@ -114,7 +114,7 @@ const stopping = {stopMonitorDeckOnActivation: true, autoPlayOnActiveDeckSwitch:
 test("the monitor deck stops 2 seconds after the edge is reached", () => {
     const m = createMapping({settings: stopping});
     m.set(LEFT, "play", 1);
-    m.fade(0, 126);
+    m.fade(0, 120);
     m.advance(5000);
     assert.equal(m.get(LEFT, "play"), 1);
     m.mapping.crossFader.input(0, 0x08, 127, 0xBF);
@@ -346,6 +346,25 @@ test("without Smart Sync, holding SYNC still toggles Sync Lock", () => {
     const m = createMapping({settings: {smartSyncEnabledByDefault: false}});
     pressSync(m, RIGHT, {hold: 1200});
     assert.ok(m.get(LEFT, "sync_mode") > 0 && m.get(RIGHT, "sync_mode") > 0);
+});
+
+test("a crossfader that stops a few steps short of the end still counts as the edge", () => {
+    for (const [end, other] of [[124, 3], [125, 2]]) {
+        const m = createMapping({settings: {...stopping, autoPlayFromFirstHotcue: true}});
+        const jumped = {count: 0};
+        m.connect(LEFT, "hotcue_1_goto", v => { if (v) jumped.count++; });
+        m.set(LEFT, "hotcue_1_status", 1);
+        m.set(RIGHT, "hotcue_1_status", 1);
+        m.set(LEFT, "play", 1);
+        m.fade(0, end);
+        m.advance(3000);
+        assert.equal(m.get(LEFT, "play"), 0, `stopped at ${end}`);
+        assert.equal(m.get(RIGHT, "pfl"), 0);
+        assert.equal(m.get(LEFT, "pfl"), 1);
+        m.fade(end, other);
+        m.advance(3000);
+        assert.deepEqual([m.get(LEFT, "play"), m.get(RIGHT, "play"), jumped.count], [1, 0, 1]);
+    }
 });
 
 test("leaving the edge within 2 seconds cancels the stop", () => {

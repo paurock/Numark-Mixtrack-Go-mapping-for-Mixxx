@@ -107,7 +107,7 @@
       <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
         <description>
           Keep the previous deck playing after the active deck changes at the configured threshold.
-          Stop the monitor deck after the crossfader reaches the corresponding physical edge (0% or 100%)
+          Stop the monitor deck after the crossfader reaches the corresponding physical edge (the last 3 of 127 steps)
           and the delay below ends. The stopped deck returns to the original tempo of its track.
           Moving the crossfader away from the edge before the delay ends cancels the stop.
         </description>

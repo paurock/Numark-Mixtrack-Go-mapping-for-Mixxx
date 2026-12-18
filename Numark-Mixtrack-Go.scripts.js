@@ -1678,6 +1678,7 @@ function selectModeKey(mode) {
  * @property {number} effective Position after applying the Mixxx reverse option
  * @property {number} previousEffective
  * @property {boolean} reversed
+ * @property {boolean} atEdge The fader is at a physical end
  * @property {boolean} enteredEdge The fader has just reached a physical end
  */
 
@@ -1688,6 +1689,17 @@ function selectModeKey(mode) {
  * @param {boolean} reversed
  * @returns {CrossfaderMove}
  */
+// Physical crossfaders do not always reach 0 or 127, so a few steps count as the end.
+const CROSSFADER_EDGE_STEPS = 3;
+
+/**
+ * Physical end of the crossfader: 0 for the left end, 2 for the right end.
+ * @param {number | null} value MIDI value
+ * @returns {0 | 2 | null}
+ */
+const crossfaderEdge = value => value === null ? null
+    : value <= CROSSFADER_EDGE_STEPS ? 0 : value >= MIDI_MAX - CROSSFADER_EDGE_STEPS ? 2 : null;
+
 function describeCrossfaderMove(value, previous, lastPosition, reversed) {
     const position = script.absoluteLin(value, -1.0, 1.0, 0, MIDI_MAX);
     const previousPosition = script.absoluteLin(previous, -1.0, 1.0, 0, MIDI_MAX);
@@ -1695,7 +1707,8 @@ function describeCrossfaderMove(value, previous, lastPosition, reversed) {
         value, previous, position, reversed,
         effective: toEffectivePosition(position, reversed),
         previousEffective: toEffectivePosition(previousPosition, reversed),
-        enteredEdge: lastPosition !== value && (value === 0 || value === MIDI_MAX),
+        atEdge: crossfaderEdge(value) !== null,
+        enteredEdge: crossfaderEdge(value) !== null && crossfaderEdge(value) !== crossfaderEdge(lastPosition),
     };
 }
 
@@ -1732,13 +1745,13 @@ const crossfaderPipeline = [
     function cueSilentDeck(move) {
         if (!move.enteredEdge) return;
         // With a reversed crossfader the audible side is swapped.
-        const rightAudible = (move.value === MIDI_MAX) !== move.reversed;
+        const rightAudible = (crossfaderEdge(move.value) === 2) !== move.reversed;
         engine.setValue("[Channel1]", "pfl", rightAudible ? 1 : 0);
         engine.setValue("[Channel2]", "pfl", rightAudible ? 0 : 1);
     },
     function finishHandoff(move) {
         const active = NumarkMixtrackGo.crossFader.activePadDeck;
-        if (move.value !== 0 && move.value !== MIDI_MAX) NumarkMixtrackGo.handoff.cancel();
+        if (!move.atEdge) NumarkMixtrackGo.handoff.cancel();
         else if (move.enteredEdge && active !== null) NumarkMixtrackGo.handoff.edgeReached(active);
     },
     function applyFadeFx(move) {
