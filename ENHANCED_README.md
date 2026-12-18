@@ -104,6 +104,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | --- | --- | --- |
 | Auto-play the incoming deck | Off | Start a loaded, stopped deck at full volume when the crossfader moves toward it and passes the start point. With Vinyl Start/Stop, it starts with the vinyl ramp |
 | Auto-play start point | 60% | Counted from the deck being left. Lower values start the deck earlier. Keep it at or above the Smart Sync start point for a start in tempo |
+| Auto-play from Hot Cue 1 | Off | Auto-play starts the incoming deck from Hot Cue 1; a track without it starts from its current position. Smart Sync then aligns the beat phase, which can move the start by less than one beat |
 | Smart Sync start point | 30% | Counted from the active deck's side. Lower values match tempo and phase earlier |
 | Stop monitor deck at crossfader edge | Off | Stop the silent deck after the crossfader reaches 0% or 100% and the delay ends, then reset it to the original tempo of its track. Leaving the edge earlier cancels the stop |
 | Monitor deck stop delay | 2 s | 0 to 5 seconds. With 0, Smart Sync may be unable to align the beats after a very fast movement |

@@ -486,6 +486,33 @@ for (const [name, crossfader, from, to, incoming] of [
     });
 }
 
+for (const [hotcue, vinylTransportEnabled] of [[1, false], [1, true], [0, false]]) {
+    test(`auto-play from Hot Cue 1 (exists=${hotcue}, vinyl=${vinylTransportEnabled})`, () => {
+        const m = createMapping({settings: {
+            autoPlayOnActiveDeckSwitch: true, autoPlayFromFirstHotcue: true, vinylTransportEnabled,
+        }});
+        const events = [];
+        m.connect(RIGHT, "hotcue_1_goto", v => { if (v) events.push("goto"); });
+        m.connect(RIGHT, "play", v => { if (v) events.push("play"); });
+        m.connect(RIGHT, "scratch2_enable", v => { if (v) events.push("ramp"); });
+        m.set(RIGHT, "hotcue_1_status", hotcue);
+        m.set(LEFT, "play", 1);
+        m.fade(0, 100);
+        const start = vinylTransportEnabled ? "ramp" : "play";
+        assert.deepEqual(events.filter(e => e !== "play" || !vinylTransportEnabled).slice(0, 2),
+            hotcue ? ["goto", start] : [start]);
+    });
+}
+
+test("without the Hot Cue option auto-play starts from the current position", () => {
+    const m = createMapping({settings: {autoPlayOnActiveDeckSwitch: true}});
+    const jumped = countRequests(m, "hotcue_1_goto");
+    m.set(RIGHT, "hotcue_1_status", 1);
+    m.set(LEFT, "play", 1);
+    m.fade(0, 100);
+    assert.deepEqual([jumped.count, m.get(RIGHT, "play")], [0, 1]);
+});
+
 test("without auto-play a stopped monitor deck is not synced", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

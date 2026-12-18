@@ -97,6 +97,13 @@
           above the Smart Sync start point.
         </description>
       </option>
+      <option variable="autoPlayFromFirstHotcue" label="Auto-play from Hot Cue 1" type="boolean" default="false">
+        <description>
+          Auto-play starts the incoming deck from Hot Cue 1. A track without Hot Cue 1 starts from
+          its current position. With Smart Sync, the beat phase is then aligned, which can move the
+          start by less than one beat.
+        </description>
+      </option>
       <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
         <description>
           Keep the previous deck playing after the active deck changes at the configured threshold.

@@ -69,6 +69,7 @@ const SETTING_PARSERS = {
     activeDeckRightThreshold: numberSetting(60, 0, 100),
     autoPlayOnActiveDeckSwitch: booleanSetting(false),
     autoPlayStartPercent: numberSetting(60, 5, 95),
+    autoPlayFromFirstHotcue: booleanSetting(false),
     stopMonitorDeckOnActivation: booleanSetting(false),
     monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
@@ -2000,6 +2001,10 @@ function createTransport(deck) {
             if (autoNext()) {
                 autoNext().cancelPending();
                 autoNext().inhibitManualStop = false;
+            }
+            // Seek before starting, so that Vinyl Start ramps up from Hot Cue 1 too.
+            if (settings.autoPlayFromFirstHotcue && engine.getValue(group, "hotcue_1_status") !== 0) {
+                pulseControl(group, "hotcue_1_goto");
             }
             if (settings.vinylTransportEnabled) vinyl.toggle();
             else engine.setValue(group, "play", 1);
