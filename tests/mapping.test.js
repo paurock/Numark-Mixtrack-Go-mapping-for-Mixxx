@@ -829,11 +829,19 @@ test("Auto Next does not start a track loaded by hand, too late or over another 
     assert.deepEqual(counts(starts), [0, 0, 0]);
 });
 
-test("samplers start with the configured visible gain and full hidden volume", () => {
-    const m = createMapping({settings: {samplerFirstGainDb: 0, samplerOtherGainDb: -6}});
+test("each pad's samplers get their configured visible gain, also after a load", () => {
+    const m = createMapping({settings: {
+        samplerPad1GainDb: 0, samplerPad2GainDb: -6, samplerPad3GainDb: 6, samplerPad4GainDb: -11,
+    }});
+    const expected = [0.5, 0.25, 0.75, 1 / 24];
     for (let i = 1; i <= 8; i++) {
-        assert.equal(m.get(`[Sampler${i}]`, "volume"), 1);
-        assert.equal(m.get(`[Sampler${i}]`, "pregain"), i === 1 || i === 5 ? 0.5 : 0.25);
+        const group = `[Sampler${i}]`;
+        assert.equal(m.get(group, "volume"), 1);
+        near(m.get(group, "pregain"), expected[(i - 1) % 4], group);
+        m.set(group, "pregain", 0.9); // changed by hand or reset by Mixxx
+        m.set(group, "track_loaded", 0);
+        m.set(group, "track_loaded", 1);
+        near(m.get(group, "pregain"), expected[(i - 1) % 4], `${group} after a load`);
     }
 });
 

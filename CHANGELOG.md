@@ -20,7 +20,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.
 
 ## Fixed
-- Sampler levels are set with the gain knob shown in Mixxx, and the startup levels are configurable. The mapping previously lowered a hidden volume control, which the skins did not show and the gain knob could not undo.
+- Sampler levels are set with the gain knob shown in Mixxx, and the level of each pad's sampler is configurable and applied again when a sample is loaded. The mapping previously lowered a hidden volume control, which the skins did not show and the gain knob could not undo.
 - Setting or deleting the same Hot Cue again works. Mixxx ignored the second request because the mapping did not reset the control.
 - Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.
 - Smart Sync also aligns beat phase when the crossfader leaves the active deck's side, not only when the active deck starts.

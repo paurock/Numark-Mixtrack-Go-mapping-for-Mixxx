@@ -89,8 +89,10 @@ const SETTING_PARSERS = {
     autoNextDelaySeconds: numberSetting(3, 0, 30),
     autoNextFromFirstHotcue: booleanSetting(false),
     initialLEDSettingDelay: numberSetting(1, 1, 5),
-    samplerFirstGainDb: numberSetting(-6, -11, 6),
-    samplerOtherGainDb: numberSetting(-11, -11, 6),
+    samplerPad1GainDb: numberSetting(-6, -11, 6),
+    samplerPad2GainDb: numberSetting(-11, -11, 6),
+    samplerPad3GainDb: numberSetting(-11, -11, 6),
+    samplerPad4GainDb: numberSetting(-11, -11, 6),
 };
 
 /**
@@ -244,6 +246,16 @@ const autoPlayBoundaries = pointFromLeavingSide(settings.autoPlayStartPercent);
  * @returns {number}
  */
 const gainKnobPosition = db => clamp((db + 12) / 24, 0, 1);
+
+/**
+ * Startup gain of a sampler. Pad N of either deck uses sampler N (left) or N + 4 (right).
+ * @param {number} sampler 1 to 8
+ * @returns {number} dB
+ */
+const samplerGainDb = sampler => [
+    settings.samplerPad1GainDb, settings.samplerPad2GainDb,
+    settings.samplerPad3GainDb, settings.samplerPad4GainDb,
+][(sampler - 1) % 4];
 
 const activationBoundaries = Object.freeze({
     left: percentToPosition(settings.activeDeckLeftThreshold),
@@ -743,10 +755,13 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.crossFader.activePadDeck = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     // Set the sampler gain that the Mixxx skins show, and leave the hidden volume at full.
+    // The gain is set again whenever a sample is loaded into the slot.
     for (let i = 1; i <= 8; i++) {
-        const db = i === 1 || i === 5 ? settings.samplerFirstGainDb : settings.samplerOtherGainDb;
-        engine.setValue(`[Sampler${i}]`, "volume", 1);
-        engine.setParameter(`[Sampler${i}]`, "pregain", gainKnobPosition(db));
+        const group = `[Sampler${i}]`;
+        const applyGain = () => engine.setParameter(group, "pregain", gainKnobPosition(samplerGainDb(i)));
+        engine.setValue(group, "volume", 1);
+        applyGain();
+        engine.makeConnection(group, "track_loaded", loaded => { if (loaded === 1) applyGain(); });
     }
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();
