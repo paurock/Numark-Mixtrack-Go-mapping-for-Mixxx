@@ -829,21 +829,39 @@ test("Auto Next does not start a track loaded by hand, too late or over another 
     assert.deepEqual(counts(starts), [0, 0, 0]);
 });
 
-test("each pad's samplers get their configured visible gain, also after a load", () => {
-    const m = createMapping({settings: {
-        samplerPad1GainDb: 0, samplerPad2GainDb: -6, samplerPad3GainDb: 6, samplerPad4GainDb: -11,
-    }});
-    const expected = [0.5, 0.25, 0.75, 1 / 24];
+test("each sampler slot gets its configured visible gain, also after a load", () => {
+    const gains = [0, -6, 6, -11, -3, 3, -9, 0];
+    const m = createMapping({settings: Object.fromEntries(gains.map((db, i) => [`samplerPad${i + 1}GainDb`, db]))});
     for (let i = 1; i <= 8; i++) {
         const group = `[Sampler${i}]`;
+        const expected = (gains[i - 1] + 12) / 24;
         assert.equal(m.get(group, "volume"), 1);
-        near(m.get(group, "pregain"), expected[(i - 1) % 4], group);
+        near(m.get(group, "pregain"), expected, group);
         m.set(group, "pregain", 0.9); // changed by hand or reset by Mixxx
         m.set(group, "track_loaded", 0);
         m.set(group, "track_loaded", 1);
-        near(m.get(group, "pregain"), expected[(i - 1) % 4], `${group} after a load`);
+        near(m.get(group, "pregain"), expected, `${group} after a load`);
     }
 });
+
+for (const eightSlots of [false, true]) {
+    test(`right deck sampler pads use slots ${eightSlots ? "5-8" : "1-4"} (eight slots=${eightSlots})`, () => {
+        const m = createMapping({settings: {samplerEightSlots: eightSlots}});
+        const deck = m.mapping.rightDeck;
+        deck.selectPadMode(3);
+        for (let i = 1; i <= 8; i++) m.set(`[Sampler${i}]`, "track_loaded", 1);
+        const started = [];
+        for (let i = 1; i <= 8; i++) m.connect(`[Sampler${i}]`, "start_play", v => { if (v) started.push(i); });
+        for (let pad = 1; pad <= 4; pad++) {
+            const note = m.mapping.controls[`pad${pad}`][1][1];
+            deck.pads[pad - 1].input(1, note, 127);
+            m.advance(50);
+            deck.pads[pad - 1].input(1, note, 0);
+            m.set(`[Sampler${started.at(-1)}]`, "start_play", 0);
+        }
+        assert.deepEqual(started, eightSlots ? [5, 6, 7, 8] : [1, 2, 3, 4]);
+    });
+}
 
 test("track highlight is off by default", () => {
     const m = createMapping();

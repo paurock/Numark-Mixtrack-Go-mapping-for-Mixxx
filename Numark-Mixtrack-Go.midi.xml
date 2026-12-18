@@ -250,34 +250,40 @@
       </option>
     </group>
     <group label="Samplers">
-      <option variable="samplerPad1GainDb" label="Pad 1 sampler gain (dB)" type="integer" min="-11" max="6" step="1" default="-6">
+      <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
-          Gain of the sampler on pad 1 of both decks (samplers 1 and 5), set when the mapping starts
-          and whenever a sample is loaded into the slot. 0 is the normal level, -11 the quietest.
-          This is the gain knob shown on the sampler in Mixxx.
+          When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of
+          both decks play the same slots 1 to 4, and the gain of slots 5 to 8 is not used.
         </description>
       </option>
-      <option variable="samplerPad2GainDb" label="Pad 2 sampler gain (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-        <description>
-          Gain of the sampler on pad 2 of both decks (samplers 2 and 6), set when the mapping starts
-          and whenever a sample is loaded into the slot. 0 is the normal level, -11 the quietest.
-          This is the gain knob shown on the sampler in Mixxx.
-        </description>
-      </option>
-      <option variable="samplerPad3GainDb" label="Pad 3 sampler gain (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-        <description>
-          Gain of the sampler on pad 3 of both decks (samplers 3 and 7), set when the mapping starts
-          and whenever a sample is loaded into the slot. 0 is the normal level, -11 the quietest.
-          This is the gain knob shown on the sampler in Mixxx.
-        </description>
-      </option>
-      <option variable="samplerPad4GainDb" label="Pad 4 sampler gain (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-        <description>
-          Gain of the sampler on pad 4 of both decks (samplers 4 and 8), set when the mapping starts
-          and whenever a sample is loaded into the slot. 0 is the normal level, -11 the quietest.
-          This is the gain knob shown on the sampler in Mixxx.
-        </description>
-      </option>
+      <row orientation="horizontal">
+        <option variable="samplerPad1GainDb" label="Slot 1 (dB)" type="integer" min="-11" max="6" step="1" default="-6">
+          <description>Gain of sampler slot 1. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad2GainDb" label="Slot 2 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 2. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad3GainDb" label="Slot 3 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 3. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad4GainDb" label="Slot 4 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 4. 0 is the normal level, -11 the quietest.</description>
+        </option>
+      </row>
+      <row orientation="horizontal">
+        <option variable="samplerPad5GainDb" label="Slot 5 (dB)" type="integer" min="-11" max="6" step="1" default="-6">
+          <description>Gain of sampler slot 5. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+        <option variable="samplerPad6GainDb" label="Slot 6 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 6. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+        <option variable="samplerPad7GainDb" label="Slot 7 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 7. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+        <option variable="samplerPad8GainDb" label="Slot 8 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 8. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+      </row>
     </group>
   </settings>
   <controller id="Numark">

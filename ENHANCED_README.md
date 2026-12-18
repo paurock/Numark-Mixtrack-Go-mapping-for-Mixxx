@@ -58,7 +58,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Hotcue | Set or jump to four independent hotcues; Shift + pad clears a hotcue |
 | Loops | Toggle loop lengths selected under **Mapping Settings → Loops** |
 | FX | Pad 1 Echo; Pad 2 Flanger; Pad 3 Reverb; Pad 4 one-beat Beat Roll. These effects are **momentary**: hold to use, release to disable |
-| Sampler | Eight independent sampler slots: left pads 1–4 trigger Samplers 1–4; right pads 1–4 trigger Samplers 5–8. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s or press Shift + pad to stop playback without unloading |
+| Sampler | Pads 1–4 of both decks trigger Samplers 1–4. With **Use eight sampler slots** enabled, the right deck's pads trigger Samplers 5–8 instead. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s or press Shift + pad to stop playback without unloading |
 | Stems | Toggle mute for Drums, Bass, Synths, Vocals (requires a compatible stems track and Mixxx 2.6+) |
 
 FX Pads 1–3 load their default effects when the corresponding effect slot is empty; an effect already loaded in that slot is reused. The Beat Roll pad is not a fourth configurable effect slot.
@@ -115,7 +115,8 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
 | Hot Cue double-press time | 0.4 s | On a playing deck, a single press on an empty pad sets a Hot Cue. On a stopped deck, this needs a double press; a double press on an existing Hot Cue moves it to the position before the first press. Saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |
-| Pad 1 to Pad 4 sampler gain | -6, -11, -11, -11 dB | Gain of the sampler on that pad of both decks (pad 1: samplers 1 and 5, and so on). Set when the mapping starts and whenever a sample is loaded into the slot. It is the gain knob shown on the sampler in Mixxx; 0 dB is the normal level |
+| Use eight sampler slots | Off | Left pads play slots 1–4 and right pads slots 5–8. When off, both decks share slots 1–4 |
+| Slot 1 to Slot 8 gain | -6 dB for slots 1 and 5, -11 dB for the others | Set when the mapping starts and whenever a sample is loaded into the slot. It is the gain knob shown on the sampler in Mixxx; 0 dB is the normal level. Slots 5–8 are used only with eight slots |
 | Use color to highlight the playing track | Off | Temporarily changes the track color **in your library**. The original color is lost if the track is unloaded outside the controller while highlighted, or if Mixxx crashes |
 
 At either crossfader edge, headphone cue (PFL) switches to the silent deck, including when the crossfader is reversed in Mixxx.

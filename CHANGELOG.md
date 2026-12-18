@@ -20,7 +20,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.
 
 ## Fixed
-- Sampler levels are set with the gain knob shown in Mixxx, and the level of each pad's sampler is configurable and applied again when a sample is loaded. The mapping previously lowered a hidden volume control, which the skins did not show and the gain knob could not undo.
+- Sampler levels are set with the gain knob shown in Mixxx, and the level of each of the eight slots is configurable and applied again when a sample is loaded. The mapping previously lowered a hidden volume control, which the skins did not show and the gain knob could not undo.
 - Setting or deleting the same Hot Cue again works. Mixxx ignored the second request because the mapping did not reset the control.
 - Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.
 - Smart Sync also aligns beat phase when the crossfader leaves the active deck's side, not only when the active deck starts.
@@ -41,6 +41,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Auto Next now accepts boolean, numeric and string forms of enabled mapping settings, and detects end-of-track stops even if Mixxx resets the playhead to the beginning. Adds concise diagnostic console logging.
 
 ## Changed
+- Sampler pads of both decks now share slots 1–4 by default. The new option **Use eight sampler slots** restores slots 5–8 for the right deck.
 - Internal structure: settings are read and validated in one place, decision rules are pure functions, crossfader handling is a list of ordered steps, and each pad mode has its own handler. Controller behavior is unchanged.
 - Each deck is assembled from separate parts (transport, track loading, cues, pads per mode, stems, jog wheel, LEDs), and all timers use one helper. Shutdown stops every timer.
 - If the Learning Wizard removes the settings from the XML, every option now uses its XML default.

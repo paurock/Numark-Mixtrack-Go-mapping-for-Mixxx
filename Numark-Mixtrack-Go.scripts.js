@@ -89,10 +89,15 @@ const SETTING_PARSERS = {
     autoNextDelaySeconds: numberSetting(3, 0, 30),
     autoNextFromFirstHotcue: booleanSetting(false),
     initialLEDSettingDelay: numberSetting(1, 1, 5),
+    samplerEightSlots: booleanSetting(false),
     samplerPad1GainDb: numberSetting(-6, -11, 6),
     samplerPad2GainDb: numberSetting(-11, -11, 6),
     samplerPad3GainDb: numberSetting(-11, -11, 6),
     samplerPad4GainDb: numberSetting(-11, -11, 6),
+    samplerPad5GainDb: numberSetting(-6, -11, 6),
+    samplerPad6GainDb: numberSetting(-11, -11, 6),
+    samplerPad7GainDb: numberSetting(-11, -11, 6),
+    samplerPad8GainDb: numberSetting(-11, -11, 6),
 };
 
 /**
@@ -248,14 +253,21 @@ const autoPlayBoundaries = pointFromLeavingSide(settings.autoPlayStartPercent);
 const gainKnobPosition = db => clamp((db + 12) / 24, 0, 1);
 
 /**
- * Startup gain of a sampler. Pad N of either deck uses sampler N (left) or N + 4 (right).
+ * Gain set for a sampler slot.
  * @param {number} sampler 1 to 8
  * @returns {number} dB
  */
-const samplerGainDb = sampler => [
-    settings.samplerPad1GainDb, settings.samplerPad2GainDb,
-    settings.samplerPad3GainDb, settings.samplerPad4GainDb,
-][(sampler - 1) % 4];
+const samplerGainDb = sampler => settings[`samplerPad${sampler}GainDb`];
+
+/**
+ * Sampler slot of a pad. With eight slots, the right deck uses slots 5 to 8; otherwise both
+ * decks share slots 1 to 4.
+ * @param {number} deckIndex
+ * @param {number} pad 1 to 4
+ * @param {boolean} eightSlots
+ * @returns {number}
+ */
+const samplerSlot = (deckIndex, pad, eightSlots) => (eightSlots ? deckIndex * 4 : 0) + pad;
 
 const activationBoundaries = Object.freeze({
     left: percentToPosition(settings.activeDeckLeftThreshold),
@@ -2500,7 +2512,7 @@ function createFxPads(deck, isSelected) {
 function createSamplerPads(deck, isSelected) {
     const {index} = deck;
     const led = NumarkMixtrackGo.led;
-    const samplerOf = pad => `[Sampler${index * 4 + pad}]`;
+    const samplerOf = pad => `[Sampler${samplerSlot(index, pad, settings.samplerEightSlots)}]`;
     const isLoaded = pad => engine.getValue(samplerOf(pad), "track_loaded") === 1;
     const presses = PAD_NUMBERS.map(() => ({held: false, longPress: false, timer: createTimer(engine)}));
 
