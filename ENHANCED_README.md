@@ -117,6 +117,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
 | Hot Cue double-press time | 0.4 s | On a playing deck, a single press on an empty pad sets a Hot Cue. On a stopped deck, this needs a double press; a double press on an existing Hot Cue moves it to the position before the first press. Saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |
 | Use eight sampler slots | Off | Left pads play slots 1–4 and right pads slots 5–8. When off, both decks share slots 1–4 |
+| Focus the library folder tree at startup | On | Moves the keyboard focus from the search field to the folder tree after Mixxx starts, unless another library widget is already focused |
 | Slot 1 to Slot 8 gain | -6 dB for slots 1 and 5, -11 dB for the others | Set when the mapping starts and whenever a sample is loaded into the slot. It is the gain knob shown on the sampler in Mixxx; 0 dB is the normal level. Slots 5–8 are used only with eight slots |
 | Use color to highlight the playing track | Off | Temporarily changes the track color **in your library**. The original color is lost if the track is unloaded outside the controller while highlighted, or if Mixxx crashes |
 

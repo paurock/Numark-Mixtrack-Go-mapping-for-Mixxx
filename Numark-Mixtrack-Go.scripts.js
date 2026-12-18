@@ -90,6 +90,7 @@ const SETTING_PARSERS = {
     autoNextDelaySeconds: numberSetting(3, 0, 30),
     autoNextFromFirstHotcue: booleanSetting(false),
     initialLEDSettingDelay: numberSetting(1, 1, 5),
+    focusLibrarySidebarOnStart: booleanSetting(true),
     samplerEightSlots: booleanSetting(false),
     samplerPad1GainDb: numberSetting(-6, -11, 6),
     samplerPad2GainDb: numberSetting(-11, -11, 6),
@@ -777,6 +778,7 @@ NumarkMixtrackGo.init = function() {
         engine.makeConnection(group, "track_loaded", loaded => { if (loaded === 1) applyGain(); });
     }
     NumarkMixtrackGo.autoNext.init();
+    if (settings.focusLibrarySidebarOnStart) focusLibrarySidebarOnStart();
     NumarkMixtrackGo.mainTrackHighlight.start();
     // Smart Sync startup state is configurable; the two-SYNC hold still toggles it.
     if (settings.smartSyncEnabledByDefault && !NumarkMixtrackGo.smartSync.enabled) NumarkMixtrackGo.smartSync.toggle();
@@ -993,6 +995,7 @@ NumarkMixtrackGo.shutdown = function() {
     NumarkMixtrackGo.handoff.cancel();
     NumarkMixtrackGo.pitchRecovery.stop();
     NumarkMixtrackGo.browseEncoder.cancelPendingPush();
+    libraryFocusTimers.forEach(timer => timer.stop());
     getDecks().forEach(deck => { if (deck) deck.shutdown(); });
     NumarkMixtrackGo.autoNext.shutdown();
     NumarkMixtrackGo.led.setAllOff();
@@ -1003,6 +1006,22 @@ NumarkMixtrackGo.shutdown = function() {
 // Left MODE/SHIFT + encoder press changes the focused library panel.
 const libraryFocusSidebar = 2;
 const libraryFocusTracks = 3;
+const libraryFocusNone = 0;
+const libraryFocusSearch = 1;
+// Mixxx focuses the search field when its window appears, which can happen after the mapping
+// starts. Move the focus a few times, but never away from a widget that the user chose.
+const LIBRARY_FOCUS_ATTEMPTS_MS = [1000, 2500, 5000];
+
+const libraryFocusTimers = LIBRARY_FOCUS_ATTEMPTS_MS.map(() => createTimer(engine));
+
+function focusLibrarySidebarOnStart() {
+    LIBRARY_FOCUS_ATTEMPTS_MS.forEach((ms, i) => libraryFocusTimers[i].once(ms, () => {
+        const focused = engine.getValue("[Library]", "focused_widget");
+        if (focused === libraryFocusNone || focused === libraryFocusSearch) {
+            engine.setValue("[Library]", "focused_widget", libraryFocusSidebar);
+        }
+    }));
+}
 const previewDeckGroup = "[PreviewDeck1]";
 const previewSeekStep = 0.08;
 

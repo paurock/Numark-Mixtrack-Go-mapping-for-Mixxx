@@ -255,6 +255,12 @@
           Select the delay of the initial setting of LEDs. It should happen after the lightshow is finished.
         </description>
       </option>
+      <option variable="focusLibrarySidebarOnStart" label="Focus the library folder tree at startup" type="boolean" default="true">
+        <description>
+          After Mixxx starts, move the keyboard focus from the search field to the library folder tree.
+          The focus is not moved if you have already clicked another library widget.
+        </description>
+      </option>
     </group>
     <group label="Samplers">
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">

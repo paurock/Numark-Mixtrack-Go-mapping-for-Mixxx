@@ -890,6 +890,16 @@ for (const eightSlots of [false, true]) {
     });
 }
 
+test("startup moves the library focus from the search field to the folder tree", () => {
+    for (const [enabled, initial, expected] of [[true, 1, 2], [true, 0, 2], [true, 3, 3], [false, 1, 1]]) {
+        const m = createMapping({init: false, settings: {focusLibrarySidebarOnStart: enabled}});
+        m.set("[Library]", "focused_widget", initial);
+        m.mapping.init();
+        m.advance(6000);
+        assert.equal(m.get("[Library]", "focused_widget"), expected, `enabled=${enabled}, initial=${initial}`);
+    }
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);
