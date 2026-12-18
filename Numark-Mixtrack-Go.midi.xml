@@ -14,7 +14,7 @@
         <value label="Coarse (better for manual beatmatching)">0.8</value>
         <value label="Very Coarse">1</value>
         <description>
-          Select the sharpness of the pitch bend.
+          How far one jog wheel step bends the tempo of a playing deck. Normal keeps the previous feel.
         </description>
       </option>
       <option variable="stripSearchSpeed" label="Seek Speed (top touch when deck is stopped)" type="integer" min="1" max="10" step="1" default="1">
@@ -29,6 +29,11 @@
       </option>
     </group>
     <group label="Mixer Controls">
+      <option variable="autoPflAtCrossfaderEdges" label="Headphones follow the silent deck at crossfader ends" type="boolean" default="true">
+        <description>
+          At either end of the crossfader, headphone cue (PFL) switches to the deck that is not heard.
+        </description>
+      </option>
       <option variable="filterModeByDefault" label="Use FILTER mode for Filter/Low knob" type="boolean" default="true">
         <description>
           When enabled, the Filter/Low knob controls the channel filter; when disabled, it controls Low EQ.
@@ -121,6 +126,19 @@
       </option>
     </group>
     <group label="Pad Mode Keys">
+      <option variable="padModeNeedsOppositeShift" label="Switch pad mode only while the other MODE (Shift) is held" type="boolean" default="true">
+        <description>
+          When enabled, hold MODE on one deck (it acts as Shift) and press MODE on the other deck to switch
+          that deck's pad mode. When disabled, a single MODE press switches the mode, as in the original
+          mapping; holding MODE as Shift then also switches it.
+        </description>
+      </option>
+      <option variable="resetPadModeOnDeckChange" label="Reset pads to Hot Cue on deck change and track load" type="boolean" default="true">
+        <description>
+          When the active deck changes, loops and FX pads are turned off on both decks and the new active deck
+          returns to Hot Cue mode. Loading a track also returns its deck to Hot Cue mode.
+        </description>
+      </option>
       <option variable="stemsButtonsAsModeKeys" label="STEMS buttons switch pad mode" type="boolean" default="false">
         <description>
           When enabled, ACAPEL and INSTRU switch the active deck's pad mode:
@@ -130,6 +148,12 @@
       </option>
     </group>
     <group label="Hot Cue">
+      <option variable="hotcueDoublePressOnStoppedDeck" label="Double press to set or move a Hot Cue on a stopped deck" type="boolean" default="true">
+        <description>
+          When enabled, a stopped deck needs a double press to set a Hot Cue, and a double press on an existing
+          Hot Cue moves it to the position before the first press. When disabled, a single press sets it.
+        </description>
+      </option>
       <option variable="hotcueStartsPlayback" label="Start playback on Hot Cue press" type="boolean" default="false">
         <description>
           When disabled, pressing an existing Hot Cue only seeks to its position without changing playback state.
@@ -202,6 +226,12 @@
       </option>
     </group>
     <group label="Smart Sync">
+      <option variable="syncButtonsAsPlainLock" label="SYNC buttons act as plain Sync Lock buttons" type="boolean" default="false">
+        <description>
+          When enabled, each SYNC press turns Sync Lock on or off for its deck, and Beat Sync, the triple press
+          and the two-button Smart Sync toggle are not available. Smart Sync still follows its own option.
+        </description>
+      </option>
       <option variable="smartSyncEnabledByDefault" label="Enable Smart Sync by default" type="boolean" default="true">
         <description>
           Enable Smart Sync automatically when the controller is initialized.
@@ -263,6 +293,12 @@
       </option>
     </group>
     <group label="Samplers">
+      <option variable="samplerPadsLoadAndEject" label="Empty sampler pad loads the selected track; Shift + pad unloads" type="boolean" default="false">
+        <description>
+          As in the original mapping: a pad of an empty slot loads the track selected in the library, and
+          Shift + pad unloads the sample. When disabled, an empty pad does nothing and Shift + pad stops the sample.
+        </description>
+      </option>
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
           When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of

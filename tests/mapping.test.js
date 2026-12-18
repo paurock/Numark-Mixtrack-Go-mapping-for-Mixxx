@@ -602,6 +602,14 @@ const countRequests = (m, key) => {
     return counter;
 };
 
+const loadTrackOn = (m, group) => {
+    m.set(group, "track_samples", -1);
+    m.set(group, "duration", m.get(group, "duration") + 10);
+    m.set(group, "track_samples", 20000000);
+    m.set(group, "track_loaded", 0);
+    m.set(group, "track_loaded", 1);
+};
+
 // Replace the track like Mixxx: track_loaded stays 1, and track_samples is reset and set again.
 const loadTrack = (m, {hotcue = 0} = {}) => {
     m.set(LEFT, "track_samples", -1);
@@ -918,6 +926,87 @@ test("startup moves the library focus from the search field to the folder tree",
         assert.equal(m.get("[Library]", "focused_widget"), expected, `enabled=${enabled}, initial=${initial}`);
     }
 });
+
+test("options: a single MODE press switches the pad mode only when allowed", () => {
+    for (const [padModeNeedsOppositeShift, expected] of [[true, 0], [false, 1]]) {
+        const m = createMapping({settings: {padModeNeedsOppositeShift}});
+        const modeLoops = [];
+        m.mapping.leftDeck.mode.input(0, 0x20, 127, 0x90);
+        m.mapping.leftDeck.pads[0].input(0, m.mapping.controls.pad1[0][1], 127);
+        modeLoops.push(m.get(LEFT, "beatloop_1_toggle"));
+        assert.equal(modeLoops[0] === 1 ? 1 : 0, expected, `needs shift=${padModeNeedsOppositeShift}`);
+    }
+});
+
+test("options: the pad mode reset on deck change and track load can be turned off", () => {
+    for (const [resetPadModeOnDeckChange, expectedLoop] of [[true, 0], [false, 1]]) {
+        const m = createMapping({settings: {resetPadModeOnDeckChange}});
+        m.set(LEFT, "play", 1);
+        m.set(RIGHT, "play", 1);
+        m.mapping.rightDeck.selectPadMode(1);
+        m.set(RIGHT, "loop_enabled", 1);
+        m.fade(0, 127);
+        loadTrackOn(m, RIGHT);
+        m.mapping.rightDeck.pads[0].input(1, m.mapping.controls.pad1[1][1], 127);
+        assert.equal(m.get(RIGHT, "beatloop_1_toggle"), expectedLoop, `reset=${resetPadModeOnDeckChange}`);
+        assert.equal(m.get(RIGHT, "loop_enabled"), expectedLoop);
+    }
+});
+
+test("options: automatic PFL at the crossfader ends can be turned off", () => {
+    const m = createMapping({settings: {autoPflAtCrossfaderEdges: false}});
+    m.fade(0, 127);
+    assert.deepEqual([m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")], [0, 0]);
+});
+
+test("options: plain SYNC buttons toggle Sync Lock of their deck only", () => {
+    const m = createMapping({settings: {syncButtonsAsPlainLock: true}});
+    const sync = (group, channel) => {
+        m.mapping.syncButtons.input(channel, 0x02, 127, 0x90 + channel, group);
+        m.mapping.syncButtons.input(channel, 0x02, 0, 0x80 + channel, group);
+    };
+    sync(RIGHT, 1);
+    assert.deepEqual([m.get(LEFT, "sync_enabled"), m.get(RIGHT, "sync_enabled")], [0, 1]);
+    assert.deepEqual(m.synced("beatsync"), []);
+    sync(RIGHT, 1);
+    assert.equal(m.get(RIGHT, "sync_enabled"), 0);
+});
+
+test("options: original sampler pads load an empty slot and unload with Shift", () => {
+    const m = createMapping({settings: {samplerPadsLoadAndEject: true}});
+    const deck = m.mapping.leftDeck;
+    const note = m.mapping.controls.pad1[0][1];
+    const requests = {load: 0, eject: 0, start: 0};
+    m.connect("[Sampler1]", "LoadSelectedTrack", v => { if (v) requests.load++; });
+    m.connect("[Sampler1]", "eject", v => { if (v) requests.eject++; });
+    m.connect("[Sampler1]", "start_play", v => { if (v) requests.start++; });
+    deck.selectPadMode(3);
+    m.set("[Sampler1]", "track_loaded", 0);
+    deck.pads[0].input(0, note, 127);
+    deck.pads[0].input(0, note, 0);
+    m.set("[Sampler1]", "track_loaded", 1);
+    deck.pads[0].input(0, note + 8, 127);
+    deck.pads[0].input(0, note + 8, 0);
+    assert.deepEqual(requests, {load: 1, eject: 1, start: 0});
+});
+
+test("options: without the stopped-deck double press, a single press sets a Hot Cue", () => {
+    const m = createMapping({settings: {hotcueDoublePressOnStoppedDeck: false}});
+    const set = countRequests(m, "hotcue_1_set");
+    tapPad(m);
+    assert.equal(set.count, 1);
+});
+
+for (const [sharpness, expected] of [[0.6, 1], [0.1, 0.1 / 0.6], [1, 1 / 0.6]]) {
+    test(`Pitch Bend Sharpness ${sharpness} scales the jog bend`, () => {
+        const m = createMapping({settings: {pitchBendSharpness: sharpness}});
+        const wheel = m.mapping.leftDeck.jogWheel;
+        const values = [];
+        wheel.inSetValue = value => values.push(value);
+        wheel.inputWheel(0, 0x06, 1, 0xB0);
+        near(values[0], expected);
+    });
+}
 
 test("track highlight is off by default", () => {
     const m = createMapping();

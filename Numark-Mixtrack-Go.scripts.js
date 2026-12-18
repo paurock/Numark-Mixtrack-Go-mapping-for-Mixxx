@@ -59,6 +59,13 @@ const numberSetting = (fallback, min, max) => value => {
 // Fallbacks match the defaults in Numark-Mixtrack-Go.midi.xml.
 const SETTING_PARSERS = {
     stripSearchSpeed: numberSetting(1, 1, 10),
+    pitchBendSharpness: numberSetting(0.6, 0.1, 1),
+    padModeNeedsOppositeShift: booleanSetting(true),
+    resetPadModeOnDeckChange: booleanSetting(true),
+    samplerPadsLoadAndEject: booleanSetting(false),
+    autoPflAtCrossfaderEdges: booleanSetting(true),
+    syncButtonsAsPlainLock: booleanSetting(false),
+    hotcueDoublePressOnStoppedDeck: booleanSetting(true),
     vinylModeDefaultStateOn: booleanSetting(true),
     filterModeByDefault: booleanSetting(true),
     fadeFxEnabled: booleanSetting(true),
@@ -1595,6 +1602,10 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             const pressed = isNoteOn(status) && value > 0;
             if (index < 0 || down[index] === pressed) return;
             down[index] = pressed;
+            if (settings.syncButtonsAsPlainLock) {
+                if (pressed) script.toggleControl(groups[index], "sync_enabled");
+                return;
+            }
             if (pressed) {
                 pressedAt[index] = now();
                 if (now() - releasedAt[index] > SYNC_SERIES_MS) pressCount[index] = 0;
@@ -1743,7 +1754,7 @@ const crossfaderPipeline = [
         getDecks().forEach(deck => { if (deck) deck.enforceHardLock(); });
     },
     function cueSilentDeck(move) {
-        if (!move.enteredEdge) return;
+        if (!settings.autoPflAtCrossfaderEdges || !move.enteredEdge) return;
         // With a reversed crossfader the audible side is swapped.
         const rightAudible = (crossfaderEdge(move.value) === 2) !== move.reversed;
         engine.setValue("[Channel1]", "pfl", rightAudible ? 1 : 0);
@@ -1789,6 +1800,7 @@ NumarkMixtrackGo.crossFader = new components.Pot({
         }
         NumarkMixtrackGo.syncButtons.updateLeader();
         const decks = getDecks();
+        if (!settings.resetPadModeOnDeckChange) return;
         if (previous !== null) {
             decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
         }
@@ -2429,13 +2441,16 @@ function createHotcuePads(deck, isSelected) {
             const second = isDoublePress(pad);
             if (status === 0) {
                 mover.forget();
-                if (!second && engine.getValue(group, "play") !== 1) return;
+                if (!second && settings.hotcueDoublePressOnStoppedDeck &&
+                    engine.getValue(group, "play") !== 1) return;
                 // Holding the pad after this must not delete the new hotcue.
                 pulseControl(group, `${hotcue}_set`);
                 return;
             }
-            if (second && mover.move(hotcue)) return;
-            mover.remember(hotcue);
+            if (settings.hotcueDoublePressOnStoppedDeck) {
+                if (second && mover.move(hotcue)) return;
+                mover.remember(hotcue);
+            }
             if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
             if (status === 1) {
                 script.triggerControl(group,
@@ -2587,7 +2602,13 @@ function createSamplerPads(deck, isSelected) {
             if (shifted) {
                 if (!pressed) return;
                 releasePress(press);
-                script.triggerControl(sampler, "stop");
+                // The original mapping unloaded the sample; this mapping stops it by default.
+                if (settings.samplerPadsLoadAndEject) pulseControl(sampler, "eject");
+                else script.triggerControl(sampler, "stop");
+                return;
+            }
+            if (pressed && settings.samplerPadsLoadAndEject && !isLoaded(pad)) {
+                pulseControl(sampler, "LoadSelectedTrack");
                 return;
             }
             if (pressed) {
@@ -2677,7 +2698,8 @@ function createPadBank(deck) {
         // Change pad mode only while the opposite deck's Shift is held.
         modeButton: new components.Button({
             input: (_channel, _control, value, status) => {
-                if (isNoteOn(status) && value === MIDI_MAX && NumarkMixtrackGo.modeShiftHeld[1 - index]) {
+                if (isNoteOn(status) && value === MIDI_MAX &&
+                    (!settings.padModeNeedsOppositeShift || NumarkMixtrackGo.modeShiftHeld[1 - index])) {
                     select((mode + 1) % PAD_MODE_COUNT);
                 }
                 // Reassert the actual mode even if this press was only used as Shift.
@@ -2717,7 +2739,8 @@ function createJog(deck, transport) {
                     const stopped = engine.getValue(group, "play") === 0;
                     engine.scratchTick(number, direction * (stopped ? settings.stripSearchSpeed : 1));
                 } else {
-                    this.inSetValue(direction);
+                    // 0.6 is the default sharpness, which keeps the jog wheel's original feel.
+                    this.inSetValue(direction * settings.pitchBendSharpness / 0.6);
                 }
             },
             // Overridden to keep scratching enabled on a stopped deck, whatever vinylMode is.
@@ -2879,7 +2902,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
         }
         NumarkMixtrackGo.pitchRecovery.cancel(group);
         padBank.stems.trackChanged(loaded);
-        if (loaded) padBank.reset();
+        if (loaded && settings.resetPadModeOnDeckChange) padBank.reset();
         led.set("load", loaded ? "bright" : "dim", deckIndex);
     });
     // A pad held during a load must not delete a hotcue of the new track. Unlike track_loaded,

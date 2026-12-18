@@ -17,6 +17,8 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - On a stopped deck, a double press sets a Hot Cue or moves an existing one, and a single press on an empty pad does nothing. The time between the presses is configurable (0.2 to 1 second, default 0.4). A playing deck still uses a single press.
 - Optional start of Auto Next tracks from Hot Cue 1 (off by default).
 - At startup, the keyboard focus moves from the library search field to the folder tree (can be turned off).
+- Options to restore the original behavior of pad mode switching, sampler pads and SYNC, and to turn off the pad mode reset, automatic PFL and the double press on stopped decks. Defaults keep the current behavior.
+- Pitch Bend Sharpness now changes the jog wheel pitch bend; Normal keeps the previous feel.
 - Optional Auto-play start from Hot Cue 1 (off by default).
 - Configurable start points for Smart Sync (default 30%) and Auto-play (default 60%). Auto-play starts the incoming deck at full volume instead of fading it in from silence.
 - Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.

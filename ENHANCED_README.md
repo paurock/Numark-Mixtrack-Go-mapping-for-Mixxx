@@ -85,6 +85,20 @@ For a 4/4 time signature, one bar equals four beats. These are regular beatloop 
 
 Main Cue and Hotcue semantics, independent pad modes per deck, Acapella/Instrumental stem shortcuts, Filter/Low, crossfader/Fade FX, and standard deck synchronization remain available. Shift + FADE FX advances both Quick Effect chain presets.
 
+## Options for changed controls
+
+These options choose between this mapping's behavior and the original one. The defaults keep this mapping's behavior.
+
+| Option | Default | When disabled |
+| --- | --- | --- |
+| Switch pad mode only while the other MODE (Shift) is held | On | A single MODE press switches the pad mode; holding MODE as Shift also switches it |
+| Reset pads to Hot Cue on deck change and track load | On | Pad modes, loops and FX pads stay as they are |
+| Headphones follow the silent deck at crossfader ends | On | PFL does not change automatically |
+| Double press to set or move a Hot Cue on a stopped deck | On | A single press sets a Hot Cue on a stopped deck |
+| SYNC buttons act as plain Sync Lock buttons | Off | When enabled, each press toggles Sync Lock for its deck |
+| Empty sampler pad loads the selected track; Shift + pad unloads | Off | When enabled, works as in the original mapping |
+| Pitch Bend Sharpness | Normal | How far one jog wheel step bends the tempo; Normal keeps the previous feel |
+
 ## Active deck, Smart Sync and transport options
 
 All options are in **Mapping Settings**. Reload the mapping after changing them.
