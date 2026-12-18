@@ -253,35 +253,34 @@
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
           When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of
-          both decks play the same slots 1 to 4, and the gain of slots 5 to 8 is not used.
+          both decks play the same slots 1 to 4, and the gain of slots 5 to 8 is not used. Slot values are in dB.
+          Mixxx shows them in one row when the Preferences window is wide enough.
         </description>
       </option>
       <row orientation="horizontal">
-        <option variable="samplerPad1GainDb" label="Slot 1 (dB)" type="integer" min="-11" max="6" step="1" default="-6">
-          <description>Gain of sampler slot 1. 0 is the normal level, -11 the quietest.</description>
+        <option variable="samplerPad1GainDb" label="Slot 1" type="integer" min="-11" max="6" step="1" default="-6">
+          <description>Gain of sampler slot 1 in dB. 0 is the normal level, -11 the quietest.</description>
         </option>
-        <option variable="samplerPad2GainDb" label="Slot 2 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-          <description>Gain of sampler slot 2. 0 is the normal level, -11 the quietest.</description>
+        <option variable="samplerPad2GainDb" label="Slot 2" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 2 in dB. 0 is the normal level, -11 the quietest.</description>
         </option>
-        <option variable="samplerPad3GainDb" label="Slot 3 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-          <description>Gain of sampler slot 3. 0 is the normal level, -11 the quietest.</description>
+        <option variable="samplerPad3GainDb" label="Slot 3" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 3 in dB. 0 is the normal level, -11 the quietest.</description>
         </option>
-        <option variable="samplerPad4GainDb" label="Slot 4 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-          <description>Gain of sampler slot 4. 0 is the normal level, -11 the quietest.</description>
+        <option variable="samplerPad4GainDb" label="Slot 4" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 4 in dB. 0 is the normal level, -11 the quietest.</description>
         </option>
-      </row>
-      <row orientation="horizontal">
-        <option variable="samplerPad5GainDb" label="Slot 5 (dB)" type="integer" min="-11" max="6" step="1" default="-6">
-          <description>Gain of sampler slot 5. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        <option variable="samplerPad5GainDb" label="Slot 5" type="integer" min="-11" max="6" step="1" default="-6">
+          <description>Gain of sampler slot 5 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
         </option>
-        <option variable="samplerPad6GainDb" label="Slot 6 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-          <description>Gain of sampler slot 6. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        <option variable="samplerPad6GainDb" label="Slot 6" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 6 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
         </option>
-        <option variable="samplerPad7GainDb" label="Slot 7 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-          <description>Gain of sampler slot 7. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        <option variable="samplerPad7GainDb" label="Slot 7" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 7 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
         </option>
-        <option variable="samplerPad8GainDb" label="Slot 8 (dB)" type="integer" min="-11" max="6" step="1" default="-11">
-          <description>Gain of sampler slot 8. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        <option variable="samplerPad8GainDb" label="Slot 8" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 8 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
         </option>
       </row>
     </group>
