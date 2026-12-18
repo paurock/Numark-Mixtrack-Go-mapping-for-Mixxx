@@ -115,6 +115,8 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
 | Hot Cue double-press time | 0.4 s | On a playing deck, a single press on an empty pad sets a Hot Cue. On a stopped deck, this needs a double press; a double press on an existing Hot Cue moves it to the position before the first press. Saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |
+| Gain of samplers 1 and 5 at startup | -6 dB | Sets the gain knob shown on the sampler in Mixxx; 0 dB is the normal level |
+| Gain of the other samplers at startup | -11 dB | Same for samplers 2 to 4 and 6 to 8 |
 | Use color to highlight the playing track | Off | Temporarily changes the track color **in your library**. The original color is lost if the track is unloaded outside the controller while highlighted, or if Mixxx crashes |
 
 At either crossfader edge, headphone cue (PFL) switches to the silent deck, including when the crossfader is reversed in Mixxx.

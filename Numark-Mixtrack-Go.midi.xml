@@ -249,6 +249,19 @@
         </description>
       </option>
     </group>
+    <group label="Samplers">
+      <option variable="samplerFirstGainDb" label="Gain of samplers 1 and 5 at startup (dB)" type="integer" min="-11" max="6" step="1" default="-6">
+        <description>
+          Gain of the first sampler of each deck (pads 1) when the mapping starts. 0 is the normal level.
+          This is the gain knob shown on the sampler in Mixxx, so it can be changed later.
+        </description>
+      </option>
+      <option variable="samplerOtherGainDb" label="Gain of the other samplers at startup (dB)" type="integer" min="-11" max="6" step="1" default="-11">
+        <description>
+          Gain of samplers 2 to 4 and 6 to 8 when the mapping starts. 0 is the normal level.
+        </description>
+      </option>
+    </group>
   </settings>
   <controller id="Numark">
     <scriptfiles>

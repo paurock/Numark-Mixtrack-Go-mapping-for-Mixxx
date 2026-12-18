@@ -89,6 +89,8 @@ const SETTING_PARSERS = {
     autoNextDelaySeconds: numberSetting(3, 0, 30),
     autoNextFromFirstHotcue: booleanSetting(false),
     initialLEDSettingDelay: numberSetting(1, 1, 5),
+    samplerFirstGainDb: numberSetting(-6, -11, 6),
+    samplerOtherGainDb: numberSetting(-11, -11, 6),
 };
 
 /**
@@ -235,6 +237,13 @@ const pointFromLeavingSide = percent => Object.freeze({
 const smartSyncPosition = percentToPosition(settings.smartSyncStartPercent);
 // Auto-play starts the other deck when the crossfader passes this point.
 const autoPlayBoundaries = pointFromLeavingSide(settings.autoPlayStartPercent);
+
+/**
+ * Knob position of a Mixxx gain control (-12 to +12 dB, center 0 dB) for a gain in dB.
+ * @param {number} db
+ * @returns {number}
+ */
+const gainKnobPosition = db => clamp((db + 12) / 24, 0, 1);
 
 const activationBoundaries = Object.freeze({
     left: percentToPosition(settings.activeDeckLeftThreshold),
@@ -733,9 +742,11 @@ NumarkMixtrackGo.init = function() {
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1);
     NumarkMixtrackGo.crossFader.activePadDeck = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
-    // Initialize sampler volume by normalized knob position.
+    // Set the sampler gain that the Mixxx skins show, and leave the hidden volume at full.
     for (let i = 1; i <= 8; i++) {
-        engine.setParameter(`[Sampler${i}]`, "volume", i === 1 || i === 5 ? 0.7 : 0.4);
+        const db = i === 1 || i === 5 ? settings.samplerFirstGainDb : settings.samplerOtherGainDb;
+        engine.setValue(`[Sampler${i}]`, "volume", 1);
+        engine.setParameter(`[Sampler${i}]`, "pregain", gainKnobPosition(db));
     }
     NumarkMixtrackGo.autoNext.init();
     NumarkMixtrackGo.mainTrackHighlight.start();

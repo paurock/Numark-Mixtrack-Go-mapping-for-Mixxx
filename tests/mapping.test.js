@@ -829,6 +829,14 @@ test("Auto Next does not start a track loaded by hand, too late or over another 
     assert.deepEqual(counts(starts), [0, 0, 0]);
 });
 
+test("samplers start with the configured visible gain and full hidden volume", () => {
+    const m = createMapping({settings: {samplerFirstGainDb: 0, samplerOtherGainDb: -6}});
+    for (let i = 1; i <= 8; i++) {
+        assert.equal(m.get(`[Sampler${i}]`, "volume"), 1);
+        assert.equal(m.get(`[Sampler${i}]`, "pregain"), i === 1 || i === 5 ? 0.5 : 0.25);
+    }
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);
