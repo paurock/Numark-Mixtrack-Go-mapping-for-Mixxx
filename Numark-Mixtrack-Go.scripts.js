@@ -68,6 +68,7 @@ const SETTING_PARSERS = {
     activeDeckLeftThreshold: numberSetting(40, 0, 100),
     activeDeckRightThreshold: numberSetting(60, 0, 100),
     autoPlayOnActiveDeckSwitch: booleanSetting(false),
+    autoPlayStartPercent: numberSetting(60, 5, 95),
     stopMonitorDeckOnActivation: booleanSetting(false),
     monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
@@ -82,6 +83,7 @@ const SETTING_PARSERS = {
     allowEjectPlayingHiddenDeck: booleanSetting(false),
     smartSyncEnabledByDefault: booleanSetting(true),
     smartSyncMaxPercent: numberSetting(8, 0, 8),
+    smartSyncStartPercent: numberSetting(30, 5, 50),
     autoNextLeftDeck: booleanSetting(false),
     autoNextRightDeck: booleanSetting(false),
     autoNextDelaySeconds: numberSetting(3, 0, 30),
@@ -167,8 +169,6 @@ const HOTCUES_LOADED_MS = 150;
 // Align the phase again when a started deck has been running for a moment.
 const PHASE_CONFIRM_MS = 300;
 
-// Smart Sync matches the tempo after the crossfader leaves this part of the active side.
-const SMART_SYNC_POSITION = 0.4;
 
 /**
  * Check whether the crossfader has left the active deck's side.
@@ -177,8 +177,8 @@ const SMART_SYNC_POSITION = 0.4;
  * @returns {boolean}
  */
 const hasLeftSide = (orientation, effective) =>
-    (orientation === 0 && effective > -SMART_SYNC_POSITION) ||
-    (orientation === 2 && effective < SMART_SYNC_POSITION);
+    (orientation === 0 && effective > smartSyncPosition) ||
+    (orientation === 2 && effective < -smartSyncPosition);
 
 /**
  * Check whether two tempos are close enough for automatic synchronization.
@@ -219,6 +219,22 @@ const isAcapellaMix = ([drums, bass, synths, vocals]) => drums && bass && synths
  * @returns {boolean}
  */
 const isInstrumentalMix = ([drums, bass, synths, vocals]) => !drums && !bass && !synths && vocals;
+
+/**
+ * Positions that a movement crosses toward each side, for a point measured in percent of the
+ * crossfader travel from the side of the deck being left.
+ * @param {number} percent
+ * @returns {{left: number, right: number}}
+ */
+const pointFromLeavingSide = percent => Object.freeze({
+    left: percentToPosition(100 - percent),
+    right: percentToPosition(percent),
+});
+
+// Smart Sync matches the tempo after the crossfader leaves this part of the active side.
+const smartSyncPosition = percentToPosition(settings.smartSyncStartPercent);
+// Auto-play starts the other deck when the crossfader passes this point.
+const autoPlayBoundaries = pointFromLeavingSide(settings.autoPlayStartPercent);
 
 const activationBoundaries = Object.freeze({
     left: percentToPosition(settings.activeDeckLeftThreshold),
@@ -1640,16 +1656,15 @@ const crossfaderPipeline = [
     function switchActiveDeck(move) {
         NumarkMixtrackGo.crossFader.updateActivePadDeck(move.position);
     },
-    function autoPlayActiveDeck(move) {
+    function autoPlayIncomingDeck(move) {
         if (!settings.autoPlayOnActiveDeckSwitch) return;
-        const side = crossedActivationSide(move.previousEffective, move.effective, activationBoundaries);
+        const side = crossedActivationSide(move.previousEffective, move.effective, autoPlayBoundaries);
         if (side === null) return;
         const next = deckIndexForSide(side);
         const deck = getDecks()[next];
-        if (deck && NumarkMixtrackGo.crossFader.activePadDeck === next &&
-            engine.getValue(DECK_GROUPS[next], "track_loaded") === 1 &&
+        if (deck && engine.getValue(DECK_GROUPS[next], "track_loaded") === 1 &&
             engine.getValue(DECK_GROUPS[next], "play") === 0) {
-            deck.playFadeButton.togglePlayback();
+            deck.autoStart();
         }
     },
     function enforceHardLock() {
@@ -1939,6 +1954,17 @@ function createTransport(deck) {
         cancelVinyl: () => vinyl.cancel(),
         cancelAutoNext: () => {
             if (autoNext()) autoNext().cancelPending();
+        },
+        // The crossfader already fades the deck in, so start at full volume.
+        autoStart: () => {
+            if (isPlaying()) return;
+            loadWait.stop();
+            if (autoNext()) {
+                autoNext().cancelPending();
+                autoNext().inhibitManualStop = false;
+            }
+            if (settings.vinylTransportEnabled) vinyl.toggle();
+            else engine.setValue(group, "play", 1);
         },
         toggle: () => {
             if (isProtected()) return;
@@ -2787,6 +2813,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
     const leds = createDeckLeds(deck);
     this.pflButton = leds.pflButton;
 
+    this.autoStart = transport.autoStart;
     this.stopForMonitor = () => {
         this.playFadeButton.cancelTap();
         transport.stopForMonitor();

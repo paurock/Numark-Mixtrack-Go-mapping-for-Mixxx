@@ -83,10 +83,18 @@
           The active deck is retained between the left and right thresholds.
         </description>
       </option>
-      <option variable="autoPlayOnActiveDeckSwitch" label="Auto-play when a deck becomes active" type="boolean" default="false">
+      <option variable="autoPlayOnActiveDeckSwitch" label="Auto-play the incoming deck" type="boolean" default="false">
         <description>
-          Automatically start a loaded, stopped deck when the crossfader reaches its side and
-          makes that deck active. Uses the configured Play/Pause fade or Vinyl Start/Stop behavior.
+          Automatically start a loaded, stopped deck when the crossfader moves toward it and passes
+          the start point below. It starts at full volume, because the crossfader fades it in.
+          With Vinyl Start/Stop enabled, it starts with the vinyl ramp.
+        </description>
+      </option>
+      <option variable="autoPlayStartPercent" label="Auto-play start point (%)" type="integer" min="5" max="95" step="1" default="60">
+        <description>
+          Percentage of the crossfader travel, counted from the deck being left, at which Auto-play
+          starts the incoming deck. Lower values start it earlier. For a start in tempo, keep it at or
+          above the Smart Sync start point.
         </description>
       </option>
       <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
@@ -199,6 +207,12 @@
           Crossfader crossings are ignored when the difference exceeds this percentage.
           Tempo and beat phase are matched when the crossfader leaves the active deck's side.
           The synchronized deck returns to its previous tempo within 30 seconds after the transition ends.
+        </description>
+      </option>
+      <option variable="smartSyncStartPercent" label="Smart Sync start point (%)" type="integer" min="5" max="50" step="1" default="30">
+        <description>
+          Percentage of the crossfader travel, counted from the active deck's side, at which Smart Sync
+          matches the tempo and beat phase of the other deck. Lower values match it earlier.
         </description>
       </option>
     </group>

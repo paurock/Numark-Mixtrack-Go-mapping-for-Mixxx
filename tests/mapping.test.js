@@ -451,6 +451,41 @@ test("auto-play deck receives tempo before it starts and phase when it starts", 
         [[RIGHT, "beatsync_tempo"], [RIGHT, "beatsync_phase"], [RIGHT, "beatsync_phase"]]);
 });
 
+test("auto-play starts the incoming deck at full volume", () => {
+    const m = createMapping({settings: {autoPlayOnActiveDeckSwitch: true, playFadeDurationSeconds: 1.5}});
+    m.set(LEFT, "play", 1);
+    m.fade(0, 80);
+    assert.equal(m.get(RIGHT, "play"), 1);
+    assert.equal(m.get(RIGHT, "volume"), 1);
+});
+
+for (const [name, crossfader, from, to, incoming] of [
+    ["left to right", -1, 0, 127, RIGHT],
+    ["right to left", 1, 127, 0, LEFT],
+]) {
+    test(`auto-play and Smart Sync use their configured start points, ${name}`, () => {
+        const m = createMapping({crossfader, settings: {
+            autoPlayOnActiveDeckSwitch: true, autoPlayStartPercent: 40, smartSyncStartPercent: 20,
+        }});
+        const leaving = incoming === RIGHT ? LEFT : RIGHT;
+        const percentAt = value => (incoming === RIGHT ? value : 127 - value) / 127 * 100;
+        m.set(leaving, "play", 1);
+        m.triggers.length = 0;
+        let syncedAt = null;
+        let startedAt = null;
+        const step = from < to ? 1 : -1;
+        for (let value = from; value !== to + step; value += step) {
+            m.mapping.crossFader.input(0, 0x08, value, 0xBF);
+            m.advance(20);
+            if (syncedAt === null && m.synced("beatsync_tempo").length) syncedAt = percentAt(value);
+            if (startedAt === null && m.get(incoming, "play") === 1) startedAt = percentAt(value);
+        }
+        assert.ok(syncedAt >= 20 && syncedAt < 21, `sync at ${syncedAt}%`);
+        assert.ok(startedAt >= 40 && startedAt < 41, `start at ${startedAt}%`);
+        assert.equal(m.mapping.crossFader.activePadDeck, incoming === RIGHT ? 1 : 0);
+    });
+}
+
 test("without auto-play a stopped monitor deck is not synced", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

@@ -93,16 +93,18 @@ All options are in **Mapping Settings**. Reload the mapping after changing them.
 
 **Smart Sync** (on by default; SYNC LEDs blink):
 
-1. When the crossfader leaves the active deck's side (past 30%, or 70% from the right), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
+1. When the crossfader leaves the active deck's side and passes the **Smart Sync start point** (30% of the travel from that side by default), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
 2. Both decks keep the same tempo during the transition. The new active deck returns to its previous tempo over 30 seconds, starting when the other deck stops or the crossfader has been at the edge for the **Monitor deck stop delay**. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.
 3. When the active deck starts playing, its beat phase is aligned to the other deck, and again 0.3 seconds later. With Vinyl Start, it is aligned again when the platter reaches full speed.
-4. A monitor deck started after the crossfader has passed the 30% or 70% point is matched when it starts. This replaces a tempo set by hand.
+4. A monitor deck started after the crossfader has passed this point is matched when it starts. This replaces a tempo set by hand.
 
 Smart Sync and Sync Lock are mutually exclusive.
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| Auto-play when a deck becomes active | Off | Start a loaded, stopped deck at its activation threshold |
+| Auto-play the incoming deck | Off | Start a loaded, stopped deck at full volume when the crossfader moves toward it and passes the start point. With Vinyl Start/Stop, it starts with the vinyl ramp |
+| Auto-play start point | 60% | Counted from the deck being left. Lower values start the deck earlier. Keep it at or above the Smart Sync start point for a start in tempo |
+| Smart Sync start point | 30% | Counted from the active deck's side. Lower values match tempo and phase earlier |
 | Stop monitor deck at crossfader edge | Off | Stop the silent deck after the crossfader reaches 0% or 100% and the delay ends, then reset it to the original tempo of its track. Leaving the edge earlier cancels the stop |
 | Monitor deck stop delay | 2 s | 0 to 5 seconds. With 0, Smart Sync may be unable to align the beats after a very fast movement |
 | Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the active playing deck. Protection moves to the new active deck at the activation thresholds. Hold PLAY for 1 s to stop the deck. Shift + jog still seeks. The tempo fader is ignored on the active playing deck; the monitor deck stays free. After a transition, the new active deck returns to the original tempo of its track within 30 seconds, also after a manual tempo change |
