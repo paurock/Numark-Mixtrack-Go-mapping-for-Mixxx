@@ -1085,6 +1085,33 @@ test("without the option ACAPEL controls the stems and not the pad mode", () => 
     assert.deepEqual([1, 2, 3, 4].map(stem => m.get(`[Channel1_Stem${stem}]`, "mute")), [1, 1, 1, 0]);
 });
 
+test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {
+    const m = createMapping({settings: {autoPflBothInCenter: true}});
+    const pfl = () => [m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")];
+    m.fade(0, 127);
+    assert.deepEqual(pfl(), [1, 0], "right end");
+    m.fade(127, 85);
+    assert.deepEqual(pfl(), [1, 0], "outside the zone");
+    m.fade(85, 64);
+    assert.deepEqual(pfl(), [1, 1], "center");
+    m.set(RIGHT, "pfl", 0);
+    m.fade(64, 60);
+    assert.deepEqual(pfl(), [1, 0], "a manual change inside the zone stays");
+    m.fade(60, 0);
+    assert.deepEqual(pfl(), [0, 1], "left end");
+});
+
+test("the center zone uses the configured range and is off by default", () => {
+    const m = createMapping({settings: {autoPflBothInCenter: true, autoPflCenterLeftPercent: 20, autoPflCenterRightPercent: 30}});
+    m.fade(0, 20);
+    assert.deepEqual([m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")], [0, 1]);
+    m.fade(20, 30);
+    assert.deepEqual([m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")], [1, 1]);
+    const off = createMapping();
+    off.fade(0, 64);
+    assert.deepEqual([off.get(LEFT, "pfl"), off.get(RIGHT, "pfl")], [0, 1]);
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

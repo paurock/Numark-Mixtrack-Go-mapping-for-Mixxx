@@ -64,6 +64,9 @@ const SETTING_PARSERS = {
     resetPadModeOnDeckChange: booleanSetting(true),
     samplerPadsLoadAndEject: booleanSetting(false),
     autoPflAtCrossfaderEdges: booleanSetting(true),
+    autoPflBothInCenter: booleanSetting(false),
+    autoPflCenterLeftPercent: numberSetting(40, 0, 100),
+    autoPflCenterRightPercent: numberSetting(60, 0, 100),
     syncButtonsAsPlainLock: booleanSetting(false),
     hotcueDoublePressOnStoppedDeck: booleanSetting(true),
     vinylModeDefaultStateOn: booleanSetting(true),
@@ -120,6 +123,10 @@ function readSettings(read) {
     Object.entries(SETTING_PARSERS).forEach(([name, parse]) => {
         result[name] = parse(read(name));
     });
+    if (result.autoPflCenterLeftPercent >= result.autoPflCenterRightPercent) {
+        result.autoPflCenterLeftPercent = 40;
+        result.autoPflCenterRightPercent = 60;
+    }
     // Overlapping thresholds have no dead zone, so return to the defaults.
     if (result.activeDeckLeftThreshold >= result.activeDeckRightThreshold) {
         result.activeDeckLeftThreshold = 40;
@@ -1744,6 +1751,15 @@ const crossfaderPipeline = [
         const rightAudible = (crossfaderEdge(move.value) === 2) !== move.reversed;
         engine.setValue("[Channel1]", "pfl", rightAudible ? 1 : 0);
         engine.setValue("[Channel2]", "pfl", rightAudible ? 0 : 1);
+    },
+    function cueBothDecksInCenter(move) {
+        if (!settings.autoPflBothInCenter) return;
+        const percent = value => value / MIDI_MAX * 100;
+        const inCenter = value => percent(value) >= settings.autoPflCenterLeftPercent &&
+            percent(value) <= settings.autoPflCenterRightPercent;
+        // Only on entering the zone, so PFL can still be changed by hand inside it.
+        if (!inCenter(move.value) || inCenter(move.previous)) return;
+        DECK_GROUPS.forEach(group => engine.setValue(group, "pfl", 1));
     },
     function finishHandoff(move) {
         const active = NumarkMixtrackGo.crossFader.activePadDeck;

@@ -94,6 +94,7 @@ These options choose between this mapping's behavior and the original one. The d
 | Switch pad mode only while the other MODE (Shift) is held | On | A single MODE press switches the pad mode; holding MODE as Shift also switches it |
 | Reset pads to Hot Cue on deck change and track load | On | Pad modes, loops and FX pads stay as they are |
 | Headphones follow the silent deck at crossfader ends | On | PFL does not change automatically |
+| Headphones play both decks in the crossfader center | Off | When enabled, entering the center zone (40–60% by default, configurable) turns PFL on for both decks |
 | Double press to set or move a Hot Cue on a stopped deck | On | A single press sets a Hot Cue on a stopped deck |
 | SYNC buttons act as plain Sync Lock buttons | Off | When enabled, each press toggles Sync Lock for its deck |
 | Empty sampler pad loads the selected track; Shift + pad unloads | Off | When enabled, works as in the original mapping |

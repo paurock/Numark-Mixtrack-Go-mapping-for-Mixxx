@@ -34,6 +34,20 @@
           At either end of the crossfader, headphone cue (PFL) switches to the deck that is not heard.
         </description>
       </option>
+      <option variable="autoPflBothInCenter" label="Headphones play both decks in the crossfader center" type="boolean" default="false">
+        <description>
+          When the crossfader enters the center zone below, headphone cue (PFL) turns on for both decks.
+          Inside the zone, PFL can still be changed by hand. The behavior at the ends does not change.
+        </description>
+      </option>
+      <row orientation="horizontal">
+        <option variable="autoPflCenterLeftPercent" label="Center zone from (%)" type="integer" min="0" max="100" step="1" default="40">
+          <description>Left edge of the center zone, in percent of the crossfader travel.</description>
+        </option>
+        <option variable="autoPflCenterRightPercent" label="to (%)" type="integer" min="0" max="100" step="1" default="60">
+          <description>Right edge of the center zone, in percent of the crossfader travel.</description>
+        </option>
+      </row>
       <option variable="filterModeByDefault" label="Use FILTER mode for Filter/Low knob" type="boolean" default="true">
         <description>
           When enabled, the Filter/Low knob controls the channel filter; when disabled, it controls Low EQ.
