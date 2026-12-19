@@ -97,6 +97,7 @@ These options choose between this mapping's behavior and the original one. The d
 | Double press to set or move a Hot Cue on a stopped deck | On | A single press sets a Hot Cue on a stopped deck |
 | SYNC buttons act as plain Sync Lock buttons | Off | When enabled, each press toggles Sync Lock for its deck |
 | Empty sampler pad loads the selected track; Shift + pad unloads | Off | When enabled, works as in the original mapping |
+| Ignore Vinyl Start and Play/Pause fade when starting from a cue | Off | When enabled, PLAY and Auto-play start a deck that stands on the CUE point or a Hot Cue at once and at full volume, and so does Auto-play from Hot Cue 1. Stopping keeps the fade or ramp |
 | Pitch Bend Sharpness | Normal | How far one jog wheel step bends the tempo; Normal keeps the previous feel |
 
 ## Active deck, Smart Sync and transport options

@@ -1008,6 +1008,55 @@ for (const [sharpness, expected] of [[0.6, 1], [0.1, 0.1 / 0.6], [1, 1 / 0.6]]) 
     });
 }
 
+const standOnCue = (m, group, {cue = -1, hotcue = -1, position}) => {
+    for (const [key, value] of Object.entries({
+        track_samples: 20000000, track_samplerate: 44100, cue_point: cue,
+        hotcue_2_status: hotcue >= 0 ? 1 : 0, hotcue_2_position: hotcue, playposition: position,
+    })) m.set(group, key, value);
+};
+
+for (const [name, vinylTransportEnabled] of [["fade", false], ["vinyl", true]]) {
+    test(`instant start from a cue skips the ${name} on PLAY`, () => {
+        for (const [enabled, spot, instant] of [
+            [true, {cue: 4000000, position: 0.2}, true],
+            [true, {hotcue: 4000000, position: 0.2001}, true],
+            [true, {cue: 4000000, position: 0.3}, false],
+            [false, {cue: 4000000, position: 0.2}, false],
+        ]) {
+            const m = createMapping({settings: {instantStartFromCue: enabled, vinylTransportEnabled}});
+            standOnCue(m, LEFT, spot);
+            m.pressPlay(m.mapping.leftDeck);
+            const ramping = m.get(LEFT, "scratch2_enable") === 1 || m.get(LEFT, "volume") < 1;
+            assert.deepEqual([m.get(LEFT, "play"), !ramping], [1, instant], JSON.stringify({enabled, spot}));
+            m.advance(3000);
+            assert.equal(m.get(LEFT, "volume"), 1);
+        }
+    });
+}
+
+test("instant start from a cue keeps the fade when stopping", () => {
+    const m = createMapping({settings: {instantStartFromCue: true}});
+    standOnCue(m, LEFT, {cue: 4000000, position: 0.2});
+    m.set(LEFT, "play", 1);
+    m.pressPlay(m.mapping.leftDeck);
+    m.advance(100);
+    assert.equal(m.get(LEFT, "play"), 1, "still fading out");
+    assert.ok(m.get(LEFT, "volume") < 1);
+});
+
+test("Auto-play from Hot Cue 1 skips Vinyl Start with the instant option", () => {
+    for (const [instantStartFromCue, ramp] of [[true, 0], [false, 1]]) {
+        const m = createMapping({settings: {
+            autoPlayOnActiveDeckSwitch: true, autoPlayFromFirstHotcue: true, vinylTransportEnabled: true, instantStartFromCue,
+        }});
+        m.set(RIGHT, "hotcue_1_status", 1);
+        m.set(LEFT, "play", 1);
+        m.fade(0, 100);
+        assert.equal(m.get(RIGHT, "play"), 1);
+        assert.equal(m.get(RIGHT, "scratch2_enable"), ramp, `instant=${instantStartFromCue}`);
+    }
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

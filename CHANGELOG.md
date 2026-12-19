@@ -18,6 +18,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Optional start of Auto Next tracks from Hot Cue 1 (off by default).
 - At startup, the keyboard focus moves from the library search field to the folder tree (can be turned off).
 - Options to restore the original behavior of pad mode switching, sampler pads and SYNC, and to turn off the pad mode reset, automatic PFL and the double press on stopped decks. Defaults keep the current behavior.
+- Optional instant start without Vinyl Start or Play/Pause fade when a deck starts from the CUE point or a Hot Cue.
 - Pitch Bend Sharpness now changes the jog wheel pitch bend; Normal keeps the previous feel.
 - Optional Auto-play start from Hot Cue 1 (off by default).
 - Configurable start points for Smart Sync (default 30%) and Auto-play (default 60%). Auto-play starts the incoming deck at full volume instead of fading it in from silence.

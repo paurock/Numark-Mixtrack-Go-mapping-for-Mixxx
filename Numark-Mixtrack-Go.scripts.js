@@ -88,6 +88,7 @@ const SETTING_PARSERS = {
     playFadeDurationSeconds: numberSetting(1.5, 0, 10),
     vinylTransportEnabled: booleanSetting(false),
     vinylTransportSeconds: numberSetting(1.5, 0, 10),
+    instantStartFromCue: booleanSetting(false),
     allowEjectPlayingHiddenDeck: booleanSetting(false),
     smartSyncEnabledByDefault: booleanSetting(true),
     smartSyncMaxPercent: numberSetting(8, 0, 8),
@@ -1990,6 +1991,18 @@ function createTransport(deck) {
     const motion = settings.vinylTransportEnabled ? vinyl : fade;
 
     const isPlaying = () => engine.getValue(group, "play") === 1;
+    // The deck stands on the CUE point or a hotcue, within 50 ms.
+    const isAtCue = () => {
+        const samples = engine.getValue(group, "track_samples");
+        if (samples <= 0) return false;
+        const position = engine.getValue(group, "playposition") * samples;
+        const tolerance = 0.05 * 2 * engine.getValue(group, "track_samplerate");
+        const cues = [engine.getValue(group, "cue_point"), ...PAD_NUMBERS
+            .filter(pad => engine.getValue(group, `hotcue_${pad}_status`) !== 0)
+            .map(pad => engine.getValue(group, `hotcue_${pad}_position`))];
+        return cues.some(cue => cue >= 0 && Math.abs(position - cue) <= tolerance);
+    };
+    const startsInstantly = () => settings.instantStartFromCue && isAtCue();
     const isProtected = () => settings.hardActiveDeckLock && !isMonitorDeck(group) && isPlaying();
     const autoNext = () => NumarkMixtrackGo.autoNext.decks[number];
     const suppressAutoNext = () => {
@@ -2047,10 +2060,10 @@ function createTransport(deck) {
                 autoNext().inhibitManualStop = false;
             }
             // Seek before starting, so that Vinyl Start ramps up from Hot Cue 1 too.
-            if (settings.autoPlayFromFirstHotcue && engine.getValue(group, "hotcue_1_status") !== 0) {
-                pulseControl(group, "hotcue_1_goto");
-            }
-            if (settings.vinylTransportEnabled) vinyl.toggle();
+            const fromHotcue = settings.autoPlayFromFirstHotcue && engine.getValue(group, "hotcue_1_status") !== 0;
+            if (fromHotcue) pulseControl(group, "hotcue_1_goto");
+            const instant = settings.instantStartFromCue && (fromHotcue || isAtCue());
+            if (settings.vinylTransportEnabled && !instant) vinyl.toggle();
             else engine.setValue(group, "play", 1);
         },
         toggle: () => {
@@ -2060,6 +2073,10 @@ function createTransport(deck) {
             if (autoNext()) {
                 autoNext().cancelPending();
                 autoNext().inhibitManualStop = !starting;
+            }
+            if (starting && !motion.direction && startsInstantly()) {
+                engine.setValue(group, "play", 1);
+                return;
             }
             motion.toggle();
         },

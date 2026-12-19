@@ -213,6 +213,13 @@
           Set 0 for immediate start and stop.
         </description>
       </option>
+      <option variable="instantStartFromCue" label="Ignore Vinyl Start and Play/Pause fade when starting from a cue" type="boolean" default="false">
+        <description>
+          When the deck stands on the CUE point or a Hot Cue, PLAY and Auto-play start it at once and at
+          full volume. Auto-play from Hot Cue 1 starts at once too. Stopping still uses the fade or the
+          vinyl ramp. Hot Cue pads, CUE and Auto Next always start at once.
+        </description>
+      </option>
     </group>
     <group label="Load / Eject">
       <option variable="allowEjectPlayingHiddenDeck" label="Allow Eject Playing Hidden Deck" type="boolean" default="false">
