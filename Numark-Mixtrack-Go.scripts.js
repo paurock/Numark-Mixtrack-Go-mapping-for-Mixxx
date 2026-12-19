@@ -2328,7 +2328,7 @@ function createStems(deck, arePadsShowingStems, stepPadMode) {
     });
 
     // Each button applies its mix, or unmutes the stems if that mix is already active.
-    // As mode keys, ACAPEL selects this deck's next pad mode and INSTRU the previous one.
+    // As mode keys, INSTRU selects this deck's next pad mode and ACAPEL the previous one.
     const createMixButton = (modeStep, isActive, mutedStems) => createPressButton(() => {
         if (settings.stemsButtonsAsModeKeys) {
             stepPadMode(modeStep);
@@ -2358,8 +2358,8 @@ function createStems(deck, arePadsShowingStems, stepPadMode) {
         toggle: stem => {
             if (loaded) script.toggleControl(stemGroups[stem - 1], "mute");
         },
-        acapelButton: createMixButton(1, isAcapella, [1, 2, 3]),
-        instruButton: createMixButton(-1, isInstrumental, [4]),
+        acapelButton: createMixButton(-1, isAcapella, [1, 2, 3]),
+        instruButton: createMixButton(1, isInstrumental, [4]),
     };
 }
 

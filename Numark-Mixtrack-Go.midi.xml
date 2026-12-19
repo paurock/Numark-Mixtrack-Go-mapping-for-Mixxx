@@ -155,7 +155,7 @@
       </option>
       <option variable="stemsButtonsAsModeKeys" label="ACAPEL and INSTRU switch the pad mode" type="boolean" default="false">
         <description>
-          When enabled, ACAPEL selects the next pad mode and INSTRU the previous one, each on its own deck:
+          When enabled, INSTRU selects the next pad mode and ACAPEL the previous one, each on its own deck:
           Hot Cue, Loops, FX, Sampler, Stems. The stem mix functions of these buttons are then not available;
           stems can still be muted with the pads in Stems mode. When disabled, the buttons control the stems.
         </description>

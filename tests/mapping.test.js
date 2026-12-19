@@ -1067,14 +1067,14 @@ test("ACAPEL and INSTRU step through the pad modes of their own deck", () => {
         return ["1000", "0100", "0110", "0010", "0001"].indexOf(lit.map(Number).join(""));
     };
     const steps = [];
-    for (const button of ["acapelButton", "acapelButton", "acapelButton", "acapelButton", "acapelButton",
-        "instruButton", "instruButton"]) {
+    for (const button of ["instruButton", "instruButton", "instruButton", "instruButton", "instruButton",
+        "acapelButton", "acapelButton"]) {
         press("leftDeck", button);
         steps.push(modeOf("leftDeck"));
     }
     assert.deepEqual(steps, [1, 2, 3, 4, 0, 4, 3]);
     assert.equal(modeOf("rightDeck"), 0, "the other deck is unchanged");
-    press("rightDeck", "instruButton");
+    press("rightDeck", "acapelButton");
     assert.deepEqual([modeOf("rightDeck"), modeOf("leftDeck")], [4, 3]);
 });
 
