@@ -13,9 +13,23 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Optional Auto Next independently available on Deck 1 and Deck 2: detect natural track completion, wait a shared configurable 0–30 seconds (default 3), then advance the active library selection and load/play the next track on the deck that finished; both disabled by default.
 
 - Smart Sync, configurable active-deck thresholds, Auto-play, Hard Active Deck Lock, Vinyl Start/Stop and deck cloning; see the enhanced guide.
+- Optional deletion of a Hot Cue by holding its pad for 0.5 to 2 seconds (default 1; off by default).
+- On a stopped deck, a double press sets a Hot Cue or moves an existing one, and a single press on an empty pad does nothing. The time between the presses is configurable (0.2 to 1 second, default 0.4). A playing deck still uses a single press.
+- Optional start of Auto Next tracks from Hot Cue 1 (off by default).
+- At startup, the keyboard focus moves from the library search field to the folder tree (can be turned off).
+- Options to restore the original behavior of pad mode switching, sampler pads and SYNC, and to turn off the pad mode reset, automatic PFL and the double press on stopped decks. Defaults keep the current behavior.
+- With **ACAPEL and INSTRU switch the pad mode**, each deck's INSTRU now selects the next pad mode and ACAPEL the previous one. Previously the four buttons of both decks selected fixed modes on the active deck.
+- Optional headphone cue on both decks while the crossfader is in a configurable center zone (default 40–60%).
+- Optional instant start without Vinyl Start or Play/Pause fade when a deck starts from the CUE point or a Hot Cue.
+- Pitch Bend Sharpness now changes the jog wheel pitch bend; Normal keeps the previous feel.
+- Optional Auto-play start from Hot Cue 1 (off by default).
+- Configurable start points for Smart Sync (default 30%) and Auto-play (default 60%). Auto-play starts the incoming deck at full volume instead of fading it in from silence.
 - Automated mapping logic tests (`node --test tests/*.test.js`) and JSDoc type checking.
 
 ## Fixed
+- The last 3 steps at each end of the crossfader count as the edge. A fader that stopped short of the end did not stop the monitor deck, so the next transition did not start it again from Hot Cue 1.
+- Sampler levels are set with the gain knob shown in Mixxx, and the level of each of the eight slots is configurable and applied again when a sample is loaded. The mapping previously lowered a hidden volume control, which the skins did not show and the gain knob could not undo.
+- Setting or deleting the same Hot Cue again works. Mixxx ignored the second request because the mapping did not reset the control.
 - Smart Sync aligns phase on the active deck. It previously ignored the left deck and adjusted the right deck while it was the monitor deck.
 - Smart Sync also aligns beat phase when the crossfader leaves the active deck's side, not only when the active deck starts.
 - The monitor deck stops after a configurable delay (0 to 5 seconds, default 2) when the crossfader reaches the edge, and returns to its original tempo. With the delay, the decks can still be aligned after a fast transition.
@@ -35,6 +49,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Auto Next now accepts boolean, numeric and string forms of enabled mapping settings, and detects end-of-track stops even if Mixxx resets the playhead to the beginning. Adds concise diagnostic console logging.
 
 ## Changed
+- Sampler pads of both decks now share slots 1–4 by default. The new option **Use eight sampler slots** restores slots 5–8 for the right deck.
 - Internal structure: settings are read and validated in one place, decision rules are pure functions, crossfader handling is a list of ordered steps, and each pad mode has its own handler. Controller behavior is unchanged.
 - Each deck is assembled from separate parts (transport, track loading, cues, pads per mode, stems, jog wheel, LEDs), and all timers use one helper. Shutdown stops every timer.
 - If the Learning Wizard removes the settings from the XML, every option now uses its XML default.

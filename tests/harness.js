@@ -80,9 +80,10 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
         Button: Component, Pot: Component, JogWheelBasic: Component,
         ComponentContainer: function() {}, Deck: function() {},
     };
+    const leds = new Map();
     const context = {
         engine, script, components,
-        midi: {sendShortMsg: () => {}, sendSysexMsg: () => {}},
+        midi: {sendShortMsg: (status, control, value) => leds.set(`${status},${control}`, value), sendSysexMsg: () => {}},
         console: {log: () => {}, warn: () => {}},
         Date: {now: () => time},
     };
@@ -103,7 +104,13 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
     // Top-level constants and functions are visible only inside the script context.
     const evaluate = expression => vm.runInContext(expression, context);
     const api = {
-        mapping, evaluate, get, set, triggers, timers,
+        mapping, evaluate, get, set, triggers, timers, connect: engine.makeConnection,
+        /** Last value sent to an LED, by its LED_ADDRESSES name. */
+        led: (name, deckIndex = 0) => {
+            const address = evaluate(`LED_ADDRESSES[${JSON.stringify(name)}]`);
+            const [status, control] = Array.isArray(address[0]) ? address[deckIndex] : address;
+            return leds.get(`${status},${control}`);
+        },
         synced: key => triggers.filter(t => t.key === key).map(t => t.group),
         advance: ms => {
             const end = time + ms;

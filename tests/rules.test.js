@@ -8,7 +8,6 @@ const boundaries = {left: rules.percentToPosition(40), right: rules.percentToPos
 
 test("fallbacks match the defaults in the XML", () => {
     const expected = xmlDefaults();
-    delete expected.pitchBendSharpness; // declared in the XML, but not used by the script
     assert.deepEqual({...rules.readSettings(() => undefined)}, expected);
 });
 
