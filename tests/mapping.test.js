@@ -1057,6 +1057,34 @@ test("Auto-play from Hot Cue 1 skips Vinyl Start with the instant option", () =>
     }
 });
 
+test("ACAPEL and INSTRU step through the pad modes of their own deck", () => {
+    const m = createMapping({settings: {stemsButtonsAsModeKeys: true}});
+    const press = (deck, button) => m.mapping[deck][button].input(0, 0, 127, 0x90);
+    const modeOf = deck => {
+        // The mode LEDs show Hot Cue, Loops, Sampler and Stems; FX lights Loops and Sampler.
+        const lit = ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"]
+            .map(name => m.led(name, deck === "leftDeck" ? 0 : 1) === 0x7F);
+        return ["1000", "0100", "0110", "0010", "0001"].indexOf(lit.map(Number).join(""));
+    };
+    const steps = [];
+    for (const button of ["acapelButton", "acapelButton", "acapelButton", "acapelButton", "acapelButton",
+        "instruButton", "instruButton"]) {
+        press("leftDeck", button);
+        steps.push(modeOf("leftDeck"));
+    }
+    assert.deepEqual(steps, [1, 2, 3, 4, 0, 4, 3]);
+    assert.equal(modeOf("rightDeck"), 0, "the other deck is unchanged");
+    press("rightDeck", "instruButton");
+    assert.deepEqual([modeOf("rightDeck"), modeOf("leftDeck")], [4, 3]);
+});
+
+test("without the option ACAPEL controls the stems and not the pad mode", () => {
+    const m = createMapping();
+    m.set(LEFT, "stem_count", 4);
+    m.mapping.leftDeck.acapelButton.input(0, 0, 127, 0x90);
+    assert.deepEqual([1, 2, 3, 4].map(stem => m.get(`[Channel1_Stem${stem}]`, "mute")), [1, 1, 1, 0]);
+});
+
 test("track highlight is off by default", () => {
     const m = createMapping();
     m.set(LEFT, "play", 1);

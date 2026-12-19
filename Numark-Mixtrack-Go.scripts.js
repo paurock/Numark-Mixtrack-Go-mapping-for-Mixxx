@@ -1666,22 +1666,6 @@ NumarkMixtrackGo.syncButtons = createSyncButtons(
 );
 
 /**
- * Resolve the main deck without changing transport or the opposite pad bank.
- * @returns {number} Deck index
- */
-function modeKeyTargetDeck() {
-    const playing = DECK_GROUPS.map(group => engine.getValue(group, "track_loaded") === 1 &&
-        engine.getValue(group, "play") === 1);
-    if (playing[0] !== playing[1]) return playing[0] ? 0 : 1;
-    return Math.max(0, activeDeckIndex());
-}
-
-function selectModeKey(mode) {
-    const deck = getDecks()[modeKeyTargetDeck()];
-    if (deck) deck.selectPadMode(mode);
-}
-
-/**
  * One crossfader movement, described before any control changes.
  * @typedef {object} CrossfaderMove
  * @property {number} value MIDI value, 0 to 127
@@ -2287,8 +2271,9 @@ function createCueButtons(deck, transport, loader, resetPadMode) {
  * Stem state, mute controls and the ACAPEL/INSTRU buttons.
  * @param {DeckContext} deck
  * @param {() => boolean} arePadsShowingStems
+ * @param {(step: number) => void} stepPadMode Select the next (1) or previous (-1) pad mode
  */
-function createStems(deck, arePadsShowingStems) {
+function createStems(deck, arePadsShowingStems, stepPadMode) {
     const {group, index} = deck;
     const led = NumarkMixtrackGo.led;
     // Mixxx stem order: drums, bass, synths, vocals.
@@ -2327,9 +2312,10 @@ function createStems(deck, arePadsShowingStems) {
     });
 
     // Each button applies its mix, or unmutes the stems if that mix is already active.
-    const createMixButton = (modeKey, isActive, mutedStems) => createPressButton(() => {
+    // As mode keys, ACAPEL selects this deck's next pad mode and INSTRU the previous one.
+    const createMixButton = (modeStep, isActive, mutedStems) => createPressButton(() => {
         if (settings.stemsButtonsAsModeKeys) {
-            selectModeKey(modeKey);
+            stepPadMode(modeStep);
             return;
         }
         if (!loaded) return;
@@ -2356,8 +2342,8 @@ function createStems(deck, arePadsShowingStems) {
         toggle: stem => {
             if (loaded) script.toggleControl(stemGroups[stem - 1], "mute");
         },
-        acapelButton: createMixButton(index * 2, isAcapella, [1, 2, 3]),
-        instruButton: createMixButton(index * 2 + 1, isInstrumental, [4]),
+        acapelButton: createMixButton(1, isAcapella, [1, 2, 3]),
+        instruButton: createMixButton(-1, isInstrumental, [4]),
     };
 }
 
@@ -2663,7 +2649,8 @@ function createPadBank(deck) {
         const controls = ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"];
         modeLedStates(mode).forEach((active, i) => led.set(controls[i], active ? "bright" : "dim", index));
     };
-    const stems = createStems(deck, isMode(PadMode.STEMS));
+    const stems = createStems(deck, isMode(PadMode.STEMS),
+        step => select((mode + step + PAD_MODE_COUNT) % PAD_MODE_COUNT));
     const fx = createFxPads(deck, isMode(PadMode.FX));
     const hotcues = createHotcuePads(deck, isMode(PadMode.HOTCUE));
     /** @type {Record<number, PadBehavior>} */

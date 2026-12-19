@@ -126,7 +126,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Hard Active Deck Lock | Off | Block PLAY/Pause, CUE and normal jog movement on the active playing deck. Protection moves to the new active deck at the activation thresholds. Hold PLAY for 1 s to stop the deck. Shift + jog still seeks. The tempo fader is ignored on the active playing deck; the monitor deck stays free. After a transition, the new active deck returns to the original tempo of its track within 30 seconds, also after a manual tempo change |
 | Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |
-| STEMS buttons switch pad mode | Off | Left ACAPEL/INSTRU select Hot Cue/Loops; right ACAPEL/INSTRU select FX/Sampler |
+| ACAPEL and INSTRU switch the pad mode | Off | On each deck, ACAPEL selects the next pad mode and INSTRU the previous one (Hot Cue, Loops, FX, Sampler, Stems). Their stem mix functions are then not available |
 | Start playback on Hot Cue press | Off | Hot Cue pads also start playback |
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |

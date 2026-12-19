@@ -139,11 +139,11 @@
           returns to Hot Cue mode. Loading a track also returns its deck to Hot Cue mode.
         </description>
       </option>
-      <option variable="stemsButtonsAsModeKeys" label="STEMS buttons switch pad mode" type="boolean" default="false">
+      <option variable="stemsButtonsAsModeKeys" label="ACAPEL and INSTRU switch the pad mode" type="boolean" default="false">
         <description>
-          When enabled, ACAPEL and INSTRU switch the active deck's pad mode:
-          left ACAPEL = Hot Cue, left INSTRU = Loops, right ACAPEL = FX,
-          right INSTRU = Sampler. When disabled, they retain their original STEMS functions.
+          When enabled, ACAPEL selects the next pad mode and INSTRU the previous one, each on its own deck:
+          Hot Cue, Loops, FX, Sampler, Stems. The stem mix functions of these buttons are then not available;
+          stems can still be muted with the pads in Stems mode. When disabled, the buttons control the stems.
         </description>
       </option>
     </group>
