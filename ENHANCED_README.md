@@ -78,6 +78,7 @@ Select one of the following in **Preferences → Controllers → Numark Mixtrack
 | 1/4 → 1/32 bar (4/4) | 1 | 0.5 | 0.25 | 0.125 |
 | 1, 1/2, 1/8, 1/16 bar (4/4) | 4 | 2 | 0.5 | 0.25 |
 | 1/2 → 1/16 bar (4/4) | 2 | 1 | 0.5 | 0.25 |
+| 1, 1/2, 1/4, 1/8 bar (4/4) | 4 | 2 | 1 | 0.5 |
 
 For a 4/4 time signature, one bar equals four beats. These are regular beatloop toggles, **not** slip-style loop rolls.
 

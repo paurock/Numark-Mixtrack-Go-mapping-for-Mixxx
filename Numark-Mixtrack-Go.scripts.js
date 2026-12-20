@@ -87,7 +87,7 @@ const SETTING_PARSERS = {
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
-    loopPadSizesPreset: numberSetting(0, 0, 6),
+    loopPadSizesPreset: numberSetting(0, 0, 7),
     playFadeDurationSeconds: numberSetting(1.5, 0, 10),
     vinylTransportEnabled: booleanSetting(false),
     vinylTransportSeconds: numberSetting(1.5, 0, 10),
@@ -569,7 +569,7 @@ const FX_PAD_PRESETS = [
 const STEM_NUMBERS = [1, 2, 3, 4];
 
 const beatloopRollControl = "beatlooproll_1_activate";
-// Beat loop sizes of the 4 pads in loops mode, selectable in the controller settings (index 0 = original sizes)
+// Beat loop sizes of pads 1 to 4 in loops mode, in the order shown in the controller settings (index 0 = original sizes)
 const beatloopPadSizePresets = [
     [1, 2, 4, 8],
     [0.5, 1, 2, 4],
@@ -578,6 +578,7 @@ const beatloopPadSizePresets = [
     [1, 0.5, 0.25, 0.125], // 1/4, 1/8, 1/16, 1/32 bar in 4/4
     [4, 2, 0.5, 0.25], // 1, 1/2, 1/8, 1/16 bar in 4/4
     [2, 1, 0.5, 0.25], // 1/2, 1/4, 1/8, 1/16 bar in 4/4
+    [4, 2, 1, 0.5], // 1, 1/2, 1/4, 1/8 bar in 4/4
 ];
 const beatloopPadSizes = beatloopPadSizePresets[settings.loopPadSizesPreset] || beatloopPadSizePresets[0];
 

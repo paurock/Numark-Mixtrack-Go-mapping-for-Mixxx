@@ -1118,6 +1118,17 @@ test("encoder press moves between the tree and the track list, Shift + press tog
     assert.ok(m.timers.size <= timersBefore, "the press waits for no timer");
 });
 
+test("loop pads follow the order of the selected preset", () => {
+    const m = createMapping({settings: {loopPadSizesPreset: 7}});
+    m.mapping.leftDeck.selectPadMode(1);
+    ["4", "2", "1", "0.5"].forEach((size, index) => {
+        const note = m.mapping.controls[`pad${index + 1}`][0][1];
+        m.mapping.leftDeck.pads[index].input(0, note, 127);
+        m.mapping.leftDeck.pads[index].input(0, note, 0);
+        assert.equal(m.get(LEFT, `beatloop_${size}_toggle`), 1, `pad ${index + 1}`);
+    });
+});
+
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {
     const m = createMapping({settings: {autoPflBothInCenter: true}});
     const pfl = () => [m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")];

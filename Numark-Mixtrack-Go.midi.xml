@@ -202,8 +202,10 @@
         <value label="1/4, 1/8, 1/16, 1/32 bar (4/4): 1, 1/2, 1/4, 1/8 beats">4</value>
         <value label="1, 1/2, 1/8, 1/16 bar (4/4): 4, 2, 1/2, 1/4 beats">5</value>
         <value label="1/2, 1/4, 1/8, 1/16 bar (4/4): 2, 1, 1/2, 1/4 beats">6</value>
+        <value label="1, 1/2, 1/4, 1/8 bar (4/4): 4, 2, 1, 1/2 beats">7</value>
         <description>
-          Select the beat loop sizes that the 4 pads trigger in loops mode (pad 1 to pad 4).
+          Select the beat loop sizes that the 4 pads trigger in loops mode.
+          Pads 1 to 4 use the sizes in the order shown.
         </description>
       </option>
     </group>
