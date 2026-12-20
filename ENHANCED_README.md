@@ -22,10 +22,10 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Control | Action |
 | --- | --- |
 | Browse encoder rotate (Preview stopped) | Move through library entries |
-| Browse encoder push (track list) | Toggle Preview playback |
+| Browse encoder push (library tree) | Open the selected entry: a playlist or crate moves the focus to its track list, a folder expands or collapses |
+| Browse encoder push (track list) | Return the focus to the library tree |
+| Shift + browse encoder push | Start or stop Preview of the selected track |
 | Browse encoder rotate (Preview playing) | Seek Preview by ~8% per tick |
-| Browse encoder push (library tree) | Activate the selected tree entry |
-| Shift + browse encoder push | Switch library focus between tree and track list |
 | Shift + browse encoder rotate | Navigate three library entries per tick |
 
 ### Decks and mixer

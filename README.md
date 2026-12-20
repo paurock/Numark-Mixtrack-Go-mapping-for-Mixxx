@@ -98,7 +98,7 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 
 | Number | Control        | Function |
 | ------ | --------       | -------- |
-| 1      | Browser        | Navigate the library; press to toggle Preview, rotate while previewing to seek; Shift + press changes library focus. See enhanced guide. |
+| 1      | Browser        | Navigate the library; press to move between the library tree and the track list; Shift + press to toggle Preview, rotate while previewing to seek. See enhanced guide. |
 | 2      | Load           | Short press loads the selected track; double press clones the opposite deck; 1-second hold ejects when playback is stopped. |
 | -      | Shift Load1    | Switches the filter/low knobs between controlling the Low EQ and the Filter (or any other) Effect. |
 | -      | Shift Load2    | Toggles the Vinyl mode in the Jogwheel. |

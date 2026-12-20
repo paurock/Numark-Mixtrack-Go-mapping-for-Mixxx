@@ -1009,7 +1009,6 @@ NumarkMixtrackGo.shutdown = function() {
     NumarkMixtrackGo.syncButtons.stop();
     NumarkMixtrackGo.handoff.cancel();
     NumarkMixtrackGo.pitchRecovery.stop();
-    NumarkMixtrackGo.browseEncoder.cancelPendingPush();
     libraryFocusTimers.forEach(timer => timer.stop());
     getDecks().forEach(deck => { if (deck) deck.shutdown(); });
     NumarkMixtrackGo.autoNext.shutdown();
@@ -1018,7 +1017,6 @@ NumarkMixtrackGo.shutdown = function() {
 };
 
 // Browse encoder: context-sensitive library navigation and Preview controls.
-// Left MODE/SHIFT + encoder press changes the focused library panel.
 const libraryFocusSidebar = 2;
 const libraryFocusTracks = 3;
 const libraryFocusNone = 0;
@@ -1040,28 +1038,31 @@ function focusLibrarySidebarOnStart() {
 const previewDeckGroup = "[PreviewDeck1]";
 const previewSeekStep = 0.08;
 
+// As in Rekordbox, the encoder press moves between the library tree and the track list,
+// and Shift + press starts or stops Preview of the selected track.
 NumarkMixtrackGo.browseEncoder = {
     leftShiftHeld: false,
     pressed: false,
     normalPushHeld: false,
     shiftedPushHeld: false,
     shiftPressHandled: false,
-    shiftedBrowseFraction: 0,
-    pendingPush: createTimer(engine),
 
-    cancelPendingPush: function() {
-        this.pendingPush.stop();
-    },
-
-    switchLibraryFocus: function() {
+    /** Shift + press: toggle Preview once per press. */
+    togglePreview: function() {
         if (this.shiftPressHandled) {
             return;
         }
         this.shiftPressHandled = true;
-        this.cancelPendingPush();
-        const focused = engine.getValue("[Library]", "focused_widget");
-        engine.setValue("[Library]", "focused_widget",
-            focused === libraryFocusSidebar ? libraryFocusTracks : libraryFocusSidebar);
+        script.triggerControl(previewDeckGroup, "LoadSelectedTrackAndPlay");
+    },
+
+    /** Press: open the selected tree entry, or return from the track list to the tree. */
+    moveBetweenTreeAndTracks: function() {
+        if (engine.getValue("[Library]", "focused_widget") === libraryFocusSidebar) {
+            script.triggerControl("[Library]", "GoToItem");
+        } else {
+            engine.setValue("[Library]", "focused_widget", libraryFocusSidebar);
+        }
     },
 
     input: function(_channel, control, value, status) {
@@ -1090,7 +1091,6 @@ NumarkMixtrackGo.browseEncoder = {
                     engine.setValue("[Library]", "MoveVertical", direction);
                 }
             } else if (!shifted) {
-                this.shiftedBrowseFraction = 0;
                 engine.setValue("[Library]", "MoveVertical", direction);
             }
             return;
@@ -1099,45 +1099,23 @@ NumarkMixtrackGo.browseEncoder = {
         const isPress = isNoteOn(status) && value > 0;
         if (control === controls.browse_encoder_push_shift[1]) {
             this.shiftedPushHeld = isPress;
-            this.pressed = this.normalPushHeld || this.shiftedPushHeld;
-            if (isPress) {
-                this.switchLibraryFocus();
-            } else if (!this.normalPushHeld) {
-                this.shiftPressHandled = false;
-            }
+        } else if (control === controls.browse_encoder_push_on[1]) {
+            this.normalPushHeld = isPress;
+        } else {
             return;
         }
-        if (control !== controls.browse_encoder_push_on[1]) {
-            return;
-        }
-
-        this.normalPushHeld = isPress;
         this.pressed = this.normalPushHeld || this.shiftedPushHeld;
         if (!isPress) {
-            if (!this.shiftedPushHeld) {
+            if (!this.pressed) {
                 this.shiftPressHandled = false;
             }
             return;
         }
-
-        if (this.leftShiftHeld || this.shiftedPushHeld) {
-            this.switchLibraryFocus();
-            return;
+        if (this.shiftedPushHeld || this.leftShiftHeld) {
+            this.togglePreview();
+        } else {
+            this.moveBetweenTreeAndTracks();
         }
-        if (this.shiftPressHandled) {
-            return;
-        }
-
-        this.pendingPush.once(350, () => {
-            if (this.shiftPressHandled || this.leftShiftHeld || this.shiftedPushHeld) {
-                return;
-            }
-            if (engine.getValue("[Library]", "focused_widget") === libraryFocusSidebar) {
-                script.triggerControl("[Library]", "GoToItem");
-            } else {
-                script.triggerControl(previewDeckGroup, "LoadSelectedTrackAndPlay");
-            }
-        });
     },
 };
 
@@ -1195,10 +1173,7 @@ NumarkMixtrackGo.leftShift = {
         if (NumarkMixtrackGo.leftDeck) {
             NumarkMixtrackGo.leftDeck.modeLedRefresh.shift(encoder.leftShiftHeld);
         }
-        if (encoder.leftShiftHeld &&
-            (encoder.normalPushHeld || encoder.pendingPush.isRunning())) {
-            encoder.switchLibraryFocus();
-        } else if (!encoder.leftShiftHeld && !encoder.pressed) {
+        if (!encoder.leftShiftHeld && !encoder.pressed) {
             encoder.shiftPressHandled = false;
         }
     },

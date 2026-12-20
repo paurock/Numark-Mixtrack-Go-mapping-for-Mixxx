@@ -573,9 +573,9 @@ test("shutdown during a fade restores volume and leaves no timers", () => {
     assert.equal(m.timers.size, 0);
 });
 
-test("shutdown stops the timers of held pads, PLAY, LOAD and the browse encoder", () => {
+test("shutdown stops the timers of held pads, PLAY and LOAD", () => {
     const m = createMapping({settings: {hardActiveDeckLock: true}});
-    const {leftDeck, rightDeck, controls, browseEncoder} = m.mapping;
+    const {leftDeck, rightDeck, controls} = m.mapping;
     const pressPad = (deck, index) => deck.pads[0].input(index, controls.pad1[index][1], 127);
     leftDeck.selectPadMode(3);
     pressPad(leftDeck, 0);
@@ -584,8 +584,6 @@ test("shutdown stops the timers of held pads, PLAY, LOAD and the browse encoder"
     m.set(LEFT, "play", 1);
     leftDeck.playFadeButton.input(0, 0, 127, 0x90);
     leftDeck.loadButton.input(0, 0, 127, 0x90);
-    const [status, control] = controls.browse_encoder_push_on;
-    browseEncoder.input(0, control, 127, status);
     m.mapping.shutdown();
     assert.equal(m.timers.size, 0);
 });
@@ -1083,6 +1081,41 @@ test("without the option ACAPEL controls the stems and not the pad mode", () => 
     m.set(LEFT, "stem_count", 4);
     m.mapping.leftDeck.acapelButton.input(0, 0, 127, 0x90);
     assert.deepEqual([1, 2, 3, 4].map(stem => m.get(`[Channel1_Stem${stem}]`, "mute")), [1, 1, 1, 0]);
+});
+
+test("encoder press moves between the tree and the track list, Shift + press toggles Preview", () => {
+    const m = createMapping();
+    const {browseEncoder, controls, leftShift} = m.mapping;
+    const [status, push] = controls.browse_encoder_push_on;
+    const shiftPush = controls.browse_encoder_push_shift[1];
+    const count = (group, key) => {
+        const counter = {count: 0};
+        m.connect(group, key, value => { if (value) counter.count++; });
+        return counter;
+    };
+    const timersBefore = m.timers.size;
+    const goTo = count("[Library]", "GoToItem");
+    const preview = count("[PreviewDeck1]", "LoadSelectedTrackAndPlay");
+    const press = control => {
+        browseEncoder.input(0, control, 127, status);
+        browseEncoder.input(0, control, 0, 0x80 | (status & 0x0F));
+        m.advance(300);
+    };
+    m.set("[Library]", "focused_widget", 2);
+    press(push);
+    assert.equal(goTo.count, 1, "tree: open the entry at once");
+    m.set("[Library]", "focused_widget", 3);
+    press(push);
+    assert.equal(m.get("[Library]", "focused_widget"), 2, "track list: back to the tree");
+    assert.equal(preview.count, 0);
+    press(shiftPush);
+    assert.equal(preview.count, 1, "firmware Shift note");
+    leftShift.input(0, 0, 127, 0x90);
+    press(push);
+    leftShift.input(0, 0, 0, 0x80);
+    assert.equal(preview.count, 2, "left Shift held");
+    assert.equal(goTo.count, 1);
+    assert.ok(m.timers.size <= timersBefore, "the press waits for no timer");
 });
 
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {
