@@ -67,18 +67,17 @@ FX Pads 1–3 load their default effects when the corresponding effect slot is e
 
 ### Loop pad presets
 
-Select one of the following in **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Loops**. Values below are shown in **beats**, in Pad 1–4 order with **Longest loop on pad 1 (as in Rekordbox)** enabled (the default). With that option disabled, the order is reversed: pad 1 has the shortest loop, as in the original mapping.
+Select one of the following in **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Loops**. Values below are shown in **beats**, in Pad 1–4 order:
 
 | Preset | Pad 1 | Pad 2 | Pad 3 | Pad 4 |
 | --- | ---: | ---: | ---: | ---: |
-| Original sizes / default | 8 | 4 | 2 | 1 |
-| Short | 4 | 2 | 1 | 0.5 |
-| Shorter | 2 | 1 | 0.5 | 0.25 |
-| Long | 32 | 16 | 8 | 4 |
+| Original / default | 1 | 2 | 4 | 8 |
+| Short | 0.5 | 1 | 2 | 4 |
+| Shorter | 0.25 | 0.5 | 1 | 2 |
+| Long | 4 | 8 | 16 | 32 |
 | 1/4 → 1/32 bar (4/4) | 1 | 0.5 | 0.25 | 0.125 |
 | 1, 1/2, 1/8, 1/16 bar (4/4) | 4 | 2 | 0.5 | 0.25 |
 | 1/2 → 1/16 bar (4/4) | 2 | 1 | 0.5 | 0.25 |
-| 1, 1/2, 1/4, 1/8 bar (4/4) | 4 | 2 | 1 | 0.5 |
 
 For a 4/4 time signature, one bar equals four beats. These are regular beatloop toggles, **not** slip-style loop rolls.
 
@@ -97,7 +96,6 @@ These options choose between this mapping's behavior and the original one. The d
 | Headphones follow the silent deck at crossfader ends | On | PFL does not change automatically |
 | Headphones play both decks in the crossfader center | Off | When enabled, entering the center zone (40–60% by default, configurable) turns PFL on for both decks |
 | Double press to set or move a Hot Cue on a stopped deck | On | A single press sets a Hot Cue on a stopped deck |
-| Longest loop on pad 1 (as in Rekordbox) | On | Pad 1 has the shortest loop, as in the original mapping |
 | SYNC buttons act as plain Sync Lock buttons | Off | When enabled, each press toggles Sync Lock for its deck |
 | Empty sampler pad loads the selected track; Shift + pad unloads | Off | When enabled, works as in the original mapping |
 | Ignore Vinyl Start and Play/Pause fade when starting from a cue | Off | When enabled, PLAY and Auto-play start a deck that stands on the CUE point or a Hot Cue at once and at full volume, and so does Auto-play from Hot Cue 1. Stopping keeps the fade or ramp |

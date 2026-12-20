@@ -195,23 +195,15 @@
     </group>
     <group label="Loops">
       <option variable="loopPadSizesPreset" label="Loop pad sizes in loops mode (beats)" type="enum">
-        <value label="8, 4, 2, 1 beats" default="true">0</value>
-        <value label="4, 2, 1, 1/2 beats">1</value>
-        <value label="2, 1, 1/2, 1/4 beats">2</value>
-        <value label="32, 16, 8, 4 beats">3</value>
+        <value label="1, 2, 4, 8" default="true">0</value>
+        <value label="1/2, 1, 2, 4">1</value>
+        <value label="1/4, 1/2, 1, 2">2</value>
+        <value label="4, 8, 16, 32">3</value>
         <value label="1/4, 1/8, 1/16, 1/32 bar (4/4): 1, 1/2, 1/4, 1/8 beats">4</value>
         <value label="1, 1/2, 1/8, 1/16 bar (4/4): 4, 2, 1/2, 1/4 beats">5</value>
         <value label="1/2, 1/4, 1/8, 1/16 bar (4/4): 2, 1, 1/2, 1/4 beats">6</value>
-        <value label="1, 1/2, 1/4, 1/8 bar (4/4): 4, 2, 1, 1/2 beats">7</value>
         <description>
-          Select the beat loop sizes that the 4 pads trigger in loops mode.
-          The sizes are shown from the longest to the shortest.
-        </description>
-      </option>
-      <option variable="loopPadsLongestFirst" label="Longest loop on pad 1 (as in Rekordbox)" type="boolean" default="true">
-        <description>
-          When enabled, pad 1 has the longest loop and pad 4 the shortest.
-          When disabled, pad 1 has the shortest loop, as in the original mapping.
+          Select the beat loop sizes that the 4 pads trigger in loops mode (pad 1 to pad 4).
         </description>
       </option>
     </group>
