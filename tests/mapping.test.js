@@ -931,7 +931,7 @@ test("options: a single MODE press switches the pad mode only when allowed", () 
         const modeLoops = [];
         m.mapping.leftDeck.mode.input(0, 0x20, 127, 0x90);
         m.mapping.leftDeck.pads[0].input(0, m.mapping.controls.pad1[0][1], 127);
-        modeLoops.push(m.get(LEFT, "beatloop_1_toggle"));
+        modeLoops.push(m.get(LEFT, "beatloop_8_toggle"));
         assert.equal(modeLoops[0] === 1 ? 1 : 0, expected, `needs shift=${padModeNeedsOppositeShift}`);
     }
 });
@@ -946,7 +946,7 @@ test("options: the pad mode reset on deck change and track load can be turned of
         m.fade(0, 127);
         loadTrackOn(m, RIGHT);
         m.mapping.rightDeck.pads[0].input(1, m.mapping.controls.pad1[1][1], 127);
-        assert.equal(m.get(RIGHT, "beatloop_1_toggle"), expectedLoop, `reset=${resetPadModeOnDeckChange}`);
+        assert.equal(m.get(RIGHT, "beatloop_8_toggle"), expectedLoop, `reset=${resetPadModeOnDeckChange}`);
         assert.equal(m.get(RIGHT, "loop_enabled"), expectedLoop);
     }
 });
@@ -1116,6 +1116,19 @@ test("encoder press moves between the tree and the track list, Shift + press tog
     assert.equal(preview.count, 2, "left Shift held");
     assert.equal(goTo.count, 1);
     assert.ok(m.timers.size <= timersBefore, "the press waits for no timer");
+});
+
+test("loop pads play the longest loop on pad 1, and the original order when the option is off", () => {
+    for (const [longestFirst, loops] of [[true, ["4", "2", "1", "0.5"]], [false, ["0.5", "1", "2", "4"]]]) {
+        const m = createMapping({settings: {loopPadSizesPreset: 7, loopPadsLongestFirst: longestFirst}});
+        m.mapping.leftDeck.selectPadMode(1);
+        loops.forEach((size, index) => {
+            const note = m.mapping.controls[`pad${index + 1}`][0][1];
+            m.mapping.leftDeck.pads[index].input(0, note, 127);
+            m.mapping.leftDeck.pads[index].input(0, note, 0);
+            assert.equal(m.get(LEFT, `beatloop_${size}_toggle`), 1, `pad ${index + 1}, longestFirst=${longestFirst}`);
+        });
+    }
 });
 
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {

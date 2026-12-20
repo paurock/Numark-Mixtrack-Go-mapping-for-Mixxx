@@ -70,3 +70,8 @@ test("stem mixes are recognized", () => {
     assert.equal(rules.isAcapellaMix([true, true, true, true]), false);
     assert.equal(rules.isInstrumentalMix([false, false, false, false]), false);
 });
+
+test("loop sizes run from the longest to the shortest by default, or the other way", () => {
+    assert.deepEqual([...rules.orderLoopSizes([1, 2, 4, 8], true)], [8, 4, 2, 1]);
+    assert.deepEqual([...rules.orderLoopSizes([4, 2, 0.5, 0.25], false)], [0.25, 0.5, 2, 4]);
+});

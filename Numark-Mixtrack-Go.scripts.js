@@ -87,7 +87,8 @@ const SETTING_PARSERS = {
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
-    loopPadSizesPreset: numberSetting(0, 0, 6),
+    loopPadSizesPreset: numberSetting(0, 0, 7),
+    loopPadsLongestFirst: booleanSetting(true),
     playFadeDurationSeconds: numberSetting(1.5, 0, 10),
     vinylTransportEnabled: booleanSetting(false),
     vinylTransportSeconds: numberSetting(1.5, 0, 10),
@@ -578,8 +579,21 @@ const beatloopPadSizePresets = [
     [1, 0.5, 0.25, 0.125], // 1/4, 1/8, 1/16, 1/32 bar in 4/4
     [4, 2, 0.5, 0.25], // 1, 1/2, 1/8, 1/16 bar in 4/4
     [2, 1, 0.5, 0.25], // 1/2, 1/4, 1/8, 1/16 bar in 4/4
+    [4, 2, 1, 0.5], // 1, 1/2, 1/4, 1/8 bar in 4/4
 ];
-const beatloopPadSizes = beatloopPadSizePresets[settings.loopPadSizesPreset] || beatloopPadSizePresets[0];
+
+/**
+ * Order loop sizes from pad 1 to pad 4: longest first as in Rekordbox, or shortest first.
+ * @param {number[]} sizes
+ * @param {boolean} longestFirst
+ * @returns {number[]}
+ */
+const orderLoopSizes = (sizes, longestFirst) =>
+    [...sizes].sort((a, b) => longestFirst ? b - a : a - b);
+
+const beatloopPadSizes = orderLoopSizes(
+    beatloopPadSizePresets[settings.loopPadSizesPreset] || beatloopPadSizePresets[0],
+    settings.loopPadsLongestFirst);
 
 // Shift + platter fast scrub: how many seconds of the track each jog tick moves
 const fastScrubSecondsPerTick = 0.75;
