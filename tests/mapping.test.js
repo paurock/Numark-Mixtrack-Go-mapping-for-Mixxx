@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {createMapping, LEFT, RIGHT} = require("./harness");
+const {createMapping, xmlDefaults, LEFT, RIGHT} = require("./harness");
 
 const near = (actual, expected, message) =>
     assert.ok(Math.abs(actual - expected) < 1e-6, `${message || "value"}: ${actual} != ${expected}`);
@@ -972,17 +972,35 @@ test("options: automatic PFL at the crossfader ends can be turned off", () => {
     assert.deepEqual([m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")], [0, 0]);
 });
 
-test("options: plain SYNC buttons toggle Sync Lock of their deck only", () => {
-    const m = createMapping({settings: {syncButtonsAsPlainLock: true}});
-    const sync = (group, channel) => {
-        m.mapping.syncButtons.input(channel, 0x02, 127, 0x90 + channel, group);
-        m.mapping.syncButtons.input(channel, 0x02, 0, 0x80 + channel, group);
-    };
-    sync(RIGHT, 1);
-    assert.deepEqual([m.get(LEFT, "sync_enabled"), m.get(RIGHT, "sync_enabled")], [0, 1]);
-    assert.deepEqual(m.synced("beatsync"), []);
-    sync(RIGHT, 1);
+test("standard SYNC as on the DDJ-FLX4: press syncs once, hold locks this deck, press unlocks", () => {
+    const m = createMapping({standard: true});
+    const press = group => m.mapping.syncButtons.input(1, 0x02, 127, 0x91, group);
+    const release = group => m.mapping.syncButtons.input(1, 0x02, 0, 0x81, group);
+    press(RIGHT);
+    release(RIGHT);
+    assert.equal(m.synced("beatsync").length, 1, "a press syncs once");
     assert.equal(m.get(RIGHT, "sync_enabled"), 0);
+    press(RIGHT);
+    m.advance(1000);
+    assert.deepEqual([m.get(LEFT, "sync_enabled"), m.get(RIGHT, "sync_enabled")], [0, 1], "lock while held");
+    release(RIGHT);
+    assert.equal(m.synced("beatsync").length, 1, "releasing a hold does not sync again");
+    press(RIGHT);
+    release(RIGHT);
+    assert.equal(m.get(RIGHT, "sync_enabled"), 0, "a press turns the lock off");
+    assert.equal(m.synced("beatsync").length, 1);
+});
+
+test("defaults start the controller as a DDJ-FLX4: the mapping's own behaviors are off", () => {
+    const defaults = xmlDefaults();
+    const enabled = Object.keys(defaults).filter(name => defaults[name] === true);
+    // Vinyl Mode and the FILTER knob mode are the standard behavior of the hardware.
+    assert.deepEqual(enabled.sort(), ["filterModeByDefault", "vinylModeDefaultStateOn"]);
+    assert.equal(defaults.playFadeDurationSeconds, 0);
+    const m = createMapping({standard: true});
+    assert.equal(m.mapping.smartSync.enabled, false, "Smart Sync is off");
+    m.fade(0, 127);
+    assert.deepEqual([m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")], [0, 0], "headphones are not switched");
 });
 
 test("options: original sampler pads load an empty slot and unload with Shift", () => {

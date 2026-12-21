@@ -60,20 +60,20 @@ const numberSetting = (fallback, min, max) => value => {
 const SETTING_PARSERS = {
     stripSearchSpeed: numberSetting(1, 1, 10),
     pitchBendSharpness: numberSetting(0.6, 0.1, 1),
-    padModeNeedsOppositeShift: booleanSetting(true),
-    resetPadModeOnDeckChange: booleanSetting(true),
+    padModeNeedsOppositeShift: booleanSetting(false),
+    resetPadModeOnDeckChange: booleanSetting(false),
     samplerPadsLoadAndEject: booleanSetting(false),
-    autoPflAtCrossfaderEdges: booleanSetting(true),
+    autoPflAtCrossfaderEdges: booleanSetting(false),
     autoPflBothInCenter: booleanSetting(false),
     autoPflCenterLeftPercent: numberSetting(40, 0, 100),
     autoPflCenterRightPercent: numberSetting(60, 0, 100),
-    syncButtonsAsPlainLock: booleanSetting(false),
-    hotcueDoublePressOnStoppedDeck: booleanSetting(true),
+    syncButtonsSmart: booleanSetting(false),
+    hotcueDoublePressOnStoppedDeck: booleanSetting(false),
     vinylModeDefaultStateOn: booleanSetting(true),
     filterModeByDefault: booleanSetting(true),
-    fadeFxEnabled: booleanSetting(true),
+    fadeFxEnabled: booleanSetting(false),
     hardActiveDeckLock: booleanSetting(false),
-    monitorDeckDoubleTapRewind: booleanSetting(true),
+    monitorDeckDoubleTapRewind: booleanSetting(false),
     playingTrackColorHighlight: booleanSetting(false),
     activeDeckLeftThreshold: numberSetting(40, 0, 100),
     activeDeckRightThreshold: numberSetting(60, 0, 100),
@@ -88,12 +88,12 @@ const SETTING_PARSERS = {
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
     loopPadSizesPreset: numberSetting(0, 0, 7),
-    playFadeDurationSeconds: numberSetting(1.5, 0, 10),
+    playFadeDurationSeconds: numberSetting(0, 0, 10),
     vinylTransportEnabled: booleanSetting(false),
     vinylTransportSeconds: numberSetting(1.5, 0, 10),
     instantStartFromCue: booleanSetting(false),
     allowEjectPlayingHiddenDeck: booleanSetting(false),
-    smartSyncEnabledByDefault: booleanSetting(true),
+    smartSyncEnabledByDefault: booleanSetting(false),
     smartSyncMaxPercent: numberSetting(8, 0, 8),
     smartSyncStartPercent: numberSetting(30, 5, 50),
     autoNextLeftDeck: booleanSetting(false),
@@ -101,7 +101,7 @@ const SETTING_PARSERS = {
     autoNextDelaySeconds: numberSetting(3, 0, 30),
     autoNextFromFirstHotcue: booleanSetting(false),
     initialLEDSettingDelay: numberSetting(1, 1, 5),
-    focusLibrarySidebarOnStart: booleanSetting(true),
+    focusLibrarySidebarOnStart: booleanSetting(false),
     samplerEightSlots: booleanSetting(false),
     samplerPad1GainDb: numberSetting(-6, -11, 6),
     samplerPad2GainDb: numberSetting(-11, -11, 6),
@@ -188,6 +188,8 @@ const PLAY_HOLD_STOP_MS = 1000;
 // Presses of one SYNC button closer together than this count as one series.
 const SYNC_SERIES_MS = 500;
 const SYNC_RESET_PRESSES = 3;
+// Holding SYNC this long turns on Sync Lock.
+const SYNC_LOCK_HOLD_MS = 1000;
 // Auto Next gives up starting a track that has not loaded within this time.
 const AUTO_NEXT_LOAD_TIMEOUT_MS = 10000;
 // Mixxx loads the hotcues of a track just after it reports the track length.
@@ -1538,8 +1540,10 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
     };
 }
 /**
- * SYNC buttons: press for Beat Sync, hold one for Sync Lock, hold both for Smart Sync.
- * With Smart Sync, three quick presses on the monitor deck reset its tempo.
+ * SYNC buttons. As on the DDJ-FLX4: press for Beat Sync, hold for Sync Lock of this deck,
+ * press again to turn Sync Lock off. With "SYNC buttons work as Smart Sync": press for Beat Sync,
+ * hold one for Sync Lock of both decks, hold both for Smart Sync, and with Smart Sync
+ * three quick presses on the monitor deck reset its tempo.
  * @param {MixxxEngine} engine
  * @param {(group: string, control: string) => void} trigger
  * @param {ReturnType<typeof createSmartSync>} smartSync
@@ -1573,6 +1577,29 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
         });
         smartSync.refreshLeds();
     };
+    // DDJ-FLX4 behavior: Sync Lock turns on while the button is held, so a release only syncs once.
+    let lockedByHold = false;
+    const standardInput = (index, pressed) => {
+        const group = groups[index];
+        if (pressed) {
+            lockedByHold = false;
+            if (engine.getValue(group, "sync_enabled") === 1) {
+                engine.setValue(group, "sync_enabled", 0);
+                lockedByHold = true;
+                return;
+            }
+            hold.once(SYNC_LOCK_HOLD_MS, () => {
+                if (!down[index] || smartSync.enabled) return;
+                lockedByHold = true;
+                engine.setValue(group, "sync_enabled", 1);
+            });
+            return;
+        }
+        hold.stop();
+        if (lockedByHold) return;
+        pitchRecovery.cancel(group);
+        trigger(group, "beatsync");
+    };
     return {
         stop: function() {
             hold.stop();
@@ -1586,8 +1613,8 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             const pressed = isNoteOn(status) && value > 0;
             if (index < 0 || down[index] === pressed) return;
             down[index] = pressed;
-            if (settings.syncButtonsAsPlainLock) {
-                if (pressed) script.toggleControl(groups[index], "sync_enabled");
+            if (!settings.syncButtonsSmart) {
+                standardInput(index, pressed);
                 return;
             }
             if (pressed) {

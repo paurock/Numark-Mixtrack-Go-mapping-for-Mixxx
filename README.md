@@ -76,7 +76,7 @@ Available user settings:
 
 ### Configurable Play/Pause fade
 
-Under **Mapping Settings → Play/Pause Fade**, set `Play/Pause Fade Duration (seconds)` from **0.0 to 10.0** in **0.1 s** steps (default **1.5 s**). The setting applies to both decks for fade-in and fade-out; **0.0** disables fading. Reload the mapping after applying changes.
+Under **Mapping Settings → Play/Pause Fade**, set `Play/Pause Fade Duration (seconds)` from **0.0 to 10.0** in **0.1 s** steps (default **0 s**, PLAY acts at once). The setting applies to both decks for fade-in and fade-out; **0.0** disables fading. Reload the mapping after applying changes.
 
 ### Optional Auto Next (Decks 1 and 2)
 
@@ -139,8 +139,8 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 |16      | Cue                | Sets the cue point or moves to the main cue point and stops. See options at **Preferences** > **Deck** > **Cue mode**. |
 | -      | Shift Cue          | Returns to the start of the track and sets the cue point there. |
 | -      | Shift Cue (at the track start) | Loads the previous track on the Library. This action is prevented if **Preferences** > **Deck** > **Loading a track, when a deck is playing** is set to Reject. |
-|17      | Sync               | Long Press to activate Sync Lock. Tap to trigger beat sync (syncs tempo and phase). |
-|18      | Play/Pause         | Configurable fade-in when starting and fade-out before pausing (default 1.5 s); uses software channel volume. |
+|17      | Sync               | Tap to trigger beat sync (syncs tempo and phase); hold to turn on Sync Lock, tap again to turn it off. **SYNC buttons work as Smart Sync** adds the Smart Sync controls. |
+|18      | Play/Pause         | Optional fade-in when starting and fade-out before pausing (0 s by default); uses software channel volume. |
 | -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. |
 
 ```{note}

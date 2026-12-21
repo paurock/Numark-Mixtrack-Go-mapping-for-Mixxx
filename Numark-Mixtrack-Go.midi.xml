@@ -29,7 +29,7 @@
       </option>
     </group>
     <group label="Mixer Controls">
-      <option variable="autoPflAtCrossfaderEdges" label="Headphones follow the silent deck at crossfader ends" type="boolean" default="true">
+      <option variable="autoPflAtCrossfaderEdges" label="Headphones follow the silent deck at crossfader ends" type="boolean" default="false">
         <description>
           At either end of the crossfader, headphone cue (PFL) switches to the deck that is not heard.
         </description>
@@ -56,7 +56,7 @@
       </option>
     </group>
     <group label="Fade FX">
-      <option variable="fadeFxEnabled" label="Enable Fade FX" type="boolean" default="true">
+      <option variable="fadeFxEnabled" label="Enable Fade FX" type="boolean" default="false">
         <description>
           Restore the selected Fade FX state when the controller is loaded.
         </description>
@@ -75,7 +75,7 @@
       </option>
     </group>
     <group label="Monitor Deck">
-      <option variable="monitorDeckDoubleTapRewind" label="Double-tap PLAY to stop and rewind monitor deck" type="boolean" default="true">
+      <option variable="monitorDeckDoubleTapRewind" label="Double-tap PLAY to stop and rewind monitor deck" type="boolean" default="false">
         <description>
           Double press PLAY within 300 ms on the monitor deck to stop playback and return to the
           beginning of the track. The first press acts immediately. Works independently of Hard Active Deck Lock.
@@ -140,14 +140,14 @@
       </option>
     </group>
     <group label="Pad Mode Keys">
-      <option variable="padModeNeedsOppositeShift" label="Switch pad mode only while the other MODE (Shift) is held" type="boolean" default="true">
+      <option variable="padModeNeedsOppositeShift" label="Switch pad mode only while the other MODE (Shift) is held" type="boolean" default="false">
         <description>
           When enabled, hold MODE on one deck (it acts as Shift) and press MODE on the other deck to switch
           that deck's pad mode. When disabled, a single MODE press switches the mode, as in the original
           mapping; holding MODE as Shift then also switches it.
         </description>
       </option>
-      <option variable="resetPadModeOnDeckChange" label="Reset pads to Hot Cue on deck change and track load" type="boolean" default="true">
+      <option variable="resetPadModeOnDeckChange" label="Reset pads to Hot Cue on deck change and track load" type="boolean" default="false">
         <description>
           When the active deck changes, loops and FX pads are turned off on both decks and the new active deck
           returns to Hot Cue mode. Loading a track also returns its deck to Hot Cue mode.
@@ -162,7 +162,7 @@
       </option>
     </group>
     <group label="Hot Cue">
-      <option variable="hotcueDoublePressOnStoppedDeck" label="Double press to set or move a Hot Cue on a stopped deck" type="boolean" default="true">
+      <option variable="hotcueDoublePressOnStoppedDeck" label="Double press to set or move a Hot Cue on a stopped deck" type="boolean" default="false">
         <description>
           When enabled, a stopped deck needs a double press to set a Hot Cue, and a double press on an existing
           Hot Cue moves it to the position before the first press. When disabled, a single press sets it.
@@ -210,7 +210,7 @@
       </option>
     </group>
     <group label="Play/Pause Fade">
-      <option variable="playFadeDurationSeconds" label="Play/Pause Fade Duration (seconds)" type="real" min="0" max="10" step="0.1" precision="1" default="1.5">
+      <option variable="playFadeDurationSeconds" label="Play/Pause Fade Duration (seconds)" type="real" min="0" max="10" step="0.1" precision="1" default="0">
         <description>
           Shared fade-in and fade-out duration for Play/Pause on both decks.
           Set 0 for immediate play and pause without fading.
@@ -249,16 +249,19 @@
       </option>
     </group>
     <group label="Smart Sync">
-      <option variable="syncButtonsAsPlainLock" label="SYNC buttons act as plain Sync Lock buttons" type="boolean" default="false">
+      <option variable="syncButtonsSmart" label="SYNC buttons work as Smart Sync" type="boolean" default="false">
         <description>
-          When enabled, each SYNC press turns Sync Lock on or off for its deck, and Beat Sync, the triple press
-          and the two-button Smart Sync toggle are not available. Smart Sync still follows its own option.
+          When disabled, SYNC works as on the DDJ-FLX4: press for Beat Sync, hold for one second to turn on
+          Sync Lock for this deck, press again to turn it off.
+          When enabled: press for Beat Sync, hold one SYNC for one second to toggle Sync Lock on both decks,
+          hold both SYNC buttons for one second to toggle Smart Sync, and with Smart Sync three quick presses
+          on the monitor deck reset its tempo.
         </description>
       </option>
-      <option variable="smartSyncEnabledByDefault" label="Enable Smart Sync by default" type="boolean" default="true">
+      <option variable="smartSyncEnabledByDefault" label="Enable Smart Sync at startup" type="boolean" default="false">
         <description>
           Enable Smart Sync automatically when the controller is initialized.
-          When disabled, hold both SYNC buttons for one second to enable it manually.
+          With "SYNC buttons work as Smart Sync", holding both SYNC buttons for one second also turns it on or off.
         </description>
       </option>
       <option variable="smartSyncMaxPercent" label="Maximum tempo deviation (%)" type="integer" min="0" max="8" step="1" default="8">
@@ -308,7 +311,7 @@
           Select the delay of the initial setting of LEDs. It should happen after the lightshow is finished.
         </description>
       </option>
-      <option variable="focusLibrarySidebarOnStart" label="Focus the library folder tree at startup" type="boolean" default="true">
+      <option variable="focusLibrarySidebarOnStart" label="Focus the library folder tree at startup" type="boolean" default="false">
         <description>
           After Mixxx starts, move the keyboard focus from the search field to the library folder tree.
           The focus is not moved if you have already clicked another library widget.

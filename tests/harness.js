@@ -22,7 +22,24 @@ function xmlDefaults() {
     return result;
 }
 
-function createMapping({settings = {}, crossfader = -1, reverse = false, init = true} = {}) {
+/**
+ * The mapping's own behaviors, which are off by default so the controller starts as a DDJ-FLX4.
+ * Tests of these features turn them on; tests of the defaults pass {standard: true}.
+ */
+const ENHANCED_SETTINGS = {
+    fadeFxEnabled: true,
+    autoPflAtCrossfaderEdges: true,
+    monitorDeckDoubleTapRewind: true,
+    padModeNeedsOppositeShift: true,
+    resetPadModeOnDeckChange: true,
+    hotcueDoublePressOnStoppedDeck: true,
+    smartSyncEnabledByDefault: true,
+    syncButtonsSmart: true,
+    focusLibrarySidebarOnStart: true,
+    playFadeDurationSeconds: 1.5,
+};
+
+function createMapping({settings = {}, crossfader = -1, reverse = false, init = true, standard = false} = {}) {
     const values = new Map();
     const connections = [];
     const timers = new Map();
@@ -48,7 +65,7 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
         }
         if (changed) connections.filter(c => c.group === group && c.key === key).forEach(c => c.trigger());
     };
-    const options = {...xmlDefaults(), ...settings};
+    const options = {...xmlDefaults(), ...(standard ? {} : ENHANCED_SETTINGS), ...settings};
     const engine = {
         getSetting: name => options[name],
         getValue: get, setValue: set, getParameter: get, setParameter: set,
@@ -151,4 +168,4 @@ const loadRules = () => createMapping({init: false}).evaluate(`({
     tempoFaderRate, fadeFxValues, isAcapellaMix, isInstrumentalMix,
 })`);
 
-module.exports = {createMapping, loadRules, xmlDefaults, LEFT, RIGHT};
+module.exports = {createMapping, loadRules, xmlDefaults, ENHANCED_SETTINGS, LEFT, RIGHT};
