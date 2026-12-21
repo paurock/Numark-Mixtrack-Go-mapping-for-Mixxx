@@ -1045,6 +1045,29 @@ test("standard SYNC as on the DDJ-FLX4: press syncs once, hold locks this deck, 
     assert.equal(m.synced("beatsync").length, 1);
 });
 
+test("with standard SYNC buttons both SYNC buttons still toggle Smart Sync, without syncing or locking", () => {
+    const m = createMapping({standard: true, settings: {smartSyncEnabledByDefault: true}});
+    const press = group => m.mapping.syncButtons.input(1, 0x02, 127, 0x91, group);
+    const release = group => m.mapping.syncButtons.input(1, 0x02, 0, 0x81, group);
+    assert.equal(m.mapping.smartSync.enabled, true, "enabled at startup");
+    const chord = () => {
+        press(LEFT);
+        press(RIGHT);
+        m.advance(1000);
+        release(LEFT);
+        release(RIGHT);
+    };
+    chord();
+    assert.equal(m.mapping.smartSync.enabled, false, "turned off");
+    assert.equal(m.synced("beatsync").length, 0, "the chord does not sync");
+    assert.deepEqual([m.get(LEFT, "sync_enabled"), m.get(RIGHT, "sync_enabled")], [0, 0], "nor lock");
+    chord();
+    assert.equal(m.mapping.smartSync.enabled, true, "turned on again");
+    press(LEFT);
+    release(LEFT);
+    assert.equal(m.synced("beatsync").length, 1, "a single press still syncs");
+});
+
 test("defaults start the controller as a DDJ-FLX4: the mapping's own behaviors are off", () => {
     const defaults = xmlDefaults();
     const enabled = Object.keys(defaults).filter(name => defaults[name] === true);

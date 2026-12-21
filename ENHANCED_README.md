@@ -42,7 +42,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | SYNC hold ≥1 s | Sync Lock on for this deck, as on the DDJ-FLX4 |
 | With **SYNC buttons work as Smart Sync**: SYNC hold ≥1 s | Toggle Sync Lock on both decks; no effect while Smart Sync is enabled |
 | With **SYNC buttons work as Smart Sync**: three quick presses | With Smart Sync enabled, reset the monitor deck to the original tempo of its track |
-| With **SYNC buttons work as Smart Sync**: both SYNC buttons hold ≥1 s | Toggle Smart Sync |
+| Both SYNC buttons hold ≥1 s | Toggle Smart Sync, whatever **SYNC buttons work as Smart Sync** is set to |
 | Shift + CUE | Return to the track start and set the cue point there |
 | Channel headphone/PFL | Standard headphone monitoring; no Shift+PFL eject |
 | Shift + LOAD 1 | Toggle the two Filter/Low knobs between Quick Effect and Low EQ |
@@ -98,7 +98,7 @@ With every box unchecked, the controller works as a Pioneer DDJ-FLX4 in Rekordbo
 | Headphones follow the silent deck at crossfader ends | Off | PFL switches to the silent deck at either crossfader end |
 | Headphones play both decks in the crossfader center | Off | Entering the center zone (40–60% by default, configurable) turns PFL on for both decks |
 | Double press to set or move a Hot Cue on a stopped deck | Off | On a stopped deck a double press sets or moves a Hot Cue. Off: a single press on an empty pad sets it |
-| SYNC buttons work as Smart Sync | Off | Press for Beat Sync, hold one SYNC to toggle Sync Lock on both decks, hold both to toggle Smart Sync, three quick presses reset the monitor deck's tempo. Off: as on the DDJ-FLX4, press for Beat Sync, hold for Sync Lock of this deck, press again to turn it off |
+| SYNC buttons work as Smart Sync | Off | Press for Beat Sync, hold one SYNC to toggle Sync Lock on both decks, three quick presses reset the monitor deck's tempo. Off: as on the DDJ-FLX4, press for Beat Sync, hold for Sync Lock of this deck, press again to turn it off. Holding both SYNC buttons toggles Smart Sync either way |
 | Enable Smart Sync at startup | Off | Smart Sync is on when the controller is loaded |
 | Enable Fade FX | Off | Fade FX is on when the controller is loaded |
 | Double-tap PLAY to stop and rewind monitor deck | Off | A second PLAY press within 300 ms stops and rewinds the monitor deck |
@@ -113,7 +113,7 @@ All options are in **Mapping Settings**. Reload the mapping after changing them.
 
 **Active and monitor deck.** The right deck becomes active when the crossfader reaches 60% and the left deck at 40% (both configurable). Between the thresholds the current deck stays active. The other deck is the monitor deck. All functions use this definition. LOAD can replace a playing monitor deck only when the crossfader is at least 5% of its travel past the center, toward the active deck. A deck change clears loops and pad effects on both decks.
 
-**Smart Sync** (off by default; turn it on with **Enable Smart Sync at startup**, or with both SYNC buttons when **SYNC buttons work as Smart Sync** is enabled; SYNC LEDs blink):
+**Smart Sync** (off by default; turn it on with **Enable Smart Sync at startup**, or by holding both SYNC buttons for one second; SYNC LEDs blink):
 
 1. When the crossfader leaves the active deck's side and passes the **Smart Sync start point** (30% of the travel from that side by default), the monitor deck's tempo and beat phase are matched to the active deck. Both decks must be playing and their BPM must differ by no more than **Maximum tempo deviation**. With Auto-play enabled, a loaded, stopped monitor deck receives the tempo here and the phase when it starts. Both tracks need a correct beatgrid.
 2. Both decks keep the same tempo during the transition. The new active deck returns to its previous tempo over 30 seconds, starting when the other deck stops or the crossfader has been at the edge for the **Monitor deck stop delay**. Moving the tempo fader, pressing SYNC, loading a track or disabling Smart Sync cancels the return.

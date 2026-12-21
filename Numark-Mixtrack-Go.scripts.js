@@ -1642,6 +1642,22 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             const pressed = isNoteOn(status) && value > 0;
             if (index < 0 || down[index] === pressed) return;
             down[index] = pressed;
+            // Both SYNC buttons held for a second toggle Smart Sync, in either SYNC mode,
+            // so Smart Sync enabled at startup can always be turned off.
+            if (pressed && down.every(Boolean) && !chord) {
+                chord = true;
+                pressCount.fill(0);
+                hold.once(1000, () => {
+                    if (down.every(Boolean)) smartSync.toggle();
+                });
+                return;
+            }
+            if (chord) {
+                if (pressed) return;
+                hold.stop();
+                if (!down.some(Boolean)) chord = false;
+                return;
+            }
             if (!settings.syncButtonsSmart) {
                 standardInput(index, pressed);
                 return;
@@ -1649,18 +1665,6 @@ function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date
             if (pressed) {
                 pressedAt[index] = now();
                 if (now() - releasedAt[index] > SYNC_SERIES_MS) pressCount[index] = 0;
-                if (down.every(Boolean) && !chord) {
-                    chord = true;
-                    pressCount.fill(0);
-                    hold.once(1000, () => {
-                        if (down.every(Boolean)) smartSync.toggle();
-                    });
-                }
-                return;
-            }
-            if (chord) {
-                hold.stop();
-                if (!down.some(Boolean)) chord = false;
                 return;
             }
             const group = groups[index];
