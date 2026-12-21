@@ -165,7 +165,7 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
 /** Load the pure functions without starting the mapping. */
 const loadRules = () => createMapping({init: false}).evaluate(`({
     readSettings, percentToPosition, nextActiveSide, crossedActivationSide, isTempoCompatible,
-    tempoFaderRate, fadeFxValues, isAcapellaMix, isInstrumentalMix,
+    tempoFaderRate, fadeFxValues, isAcapellaMix, isInstrumentalMix, shiftTapJumpBeats,
 })`);
 
 module.exports = {createMapping, loadRules, xmlDefaults, ENHANCED_SETTINGS, LEFT, RIGHT};

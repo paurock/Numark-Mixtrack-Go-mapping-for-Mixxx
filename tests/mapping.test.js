@@ -1262,11 +1262,18 @@ test("a Shift tap in Hot Cue mode jumps back 16 bars, Shift used with another co
     const m = createMapping({settings: {shiftTapBeatJump: true}});
     const jumps = [];
     m.connect(LEFT, "beatjump", value => jumps.push(value));
-    m.set(LEFT, "track_loaded", 1);
+    // 3 minutes at 120 BPM, at the middle: 180 beats before the position.
+    for (const [key, value] of Object.entries({track_loaded: 1, duration: 180, file_bpm: 120, playposition: 0.5})) {
+        m.set(LEFT, key, value);
+    }
     const shift = held => m.mapping.leftShift.input(0, 0x20, held ? 127 : 0, held ? 0x90 : 0x80);
+    // A held MODE sends its own note on, then Shift, then its own note off before Shift off.
+    const mode = pressed => m.mapping.leftDeck.mode.input(0, 0x00, pressed ? 127 : 0, pressed ? 0x94 : 0x84);
     const tap = between => {
+        mode(true);
         shift(true);
         if (between) between();
+        mode(false);
         shift(false);
         m.set(LEFT, "beatjump", 0);
     };
@@ -1287,13 +1294,58 @@ test("the Shift tap jump uses the configured bars and is off by default", () => 
         const m = createMapping({settings});
         let jump = 0;
         m.connect(RIGHT, "beatjump", value => { if (value) jump = value; });
-        m.set(RIGHT, "track_loaded", 1);
+        for (const [key, value] of Object.entries({track_loaded: 1, duration: 180, file_bpm: 120, playposition: 0.5})) {
+            m.set(RIGHT, key, value);
+        }
         m.mapping.rightShift.input(1, 0x20, 127, 0x91);
         m.mapping.rightShift.input(1, 0x20, 0, 0x81);
         return jump;
     };
     assert.equal(run({shiftTapBeatJump: true, shiftTapBeatJumpBars: 8}), -32);
     assert.equal(run({}), 0);
+});
+
+test("with default settings holding MODE stays in Hot Cue mode and jumps; a short MODE press switches on release", () => {
+    const m = createMapping({standard: true, settings: {shiftTapBeatJump: true}});
+    const jumps = [];
+    m.connect(LEFT, "beatjump", value => { if (value) jumps.push(value); });
+    for (const [key, value] of Object.entries({track_loaded: 1, duration: 180, file_bpm: 120, playposition: 0.5})) {
+        m.set(LEFT, key, value);
+    }
+    const mode = pressed => m.mapping.leftDeck.mode.input(0, 0x00, pressed ? 127 : 0, pressed ? 0x94 : 0x84);
+    const shift = held => m.mapping.leftShift.input(0, 0x20, held ? 127 : 0, held ? 0x90 : 0x80);
+    const hold = () => {
+        mode(true);
+        shift(true);
+        mode(false);
+        shift(false);
+        m.set(LEFT, "beatjump", 0);
+    };
+    hold();
+    assert.deepEqual(jumps, [-64], "holding MODE as Shift jumps");
+    hold();
+    assert.deepEqual(jumps, [-64, -64], "still in Hot Cue mode");
+    mode(true);
+    assert.equal(m.get(LEFT, "beatloop_8_enabled"), 0);
+    mode(false);
+    hold();
+    assert.deepEqual(jumps, [-64, -64], "a short press left Hot Cue mode");
+});
+
+test("near the track start the Shift tap jump shrinks by whole 4-bar steps", () => {
+    const m = createMapping({settings: {shiftTapBeatJump: true}});
+    const jumps = [];
+    m.connect(LEFT, "beatjump", value => { if (value) jumps.push(value); });
+    // 60 s at 120 BPM: position 0.25 is 30 beats after the start, 0.1 is 12 beats.
+    for (const position of [0.25, 0.1]) {
+        for (const [key, value] of Object.entries({track_loaded: 1, duration: 60, file_bpm: 120, playposition: position})) {
+            m.set(LEFT, key, value);
+        }
+        m.mapping.leftShift.input(0, 0x20, 127, 0x90);
+        m.mapping.leftShift.input(0, 0x20, 0, 0x80);
+        m.set(LEFT, "beatjump", 0);
+    }
+    assert.deepEqual(jumps, [-16], "16 beats fit in 30, nothing fits in 12");
 });
 
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {

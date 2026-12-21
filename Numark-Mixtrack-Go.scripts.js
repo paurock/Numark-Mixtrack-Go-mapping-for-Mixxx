@@ -787,7 +787,9 @@ NumarkMixtrackGo.init = function() {
 
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1);
-    countInputs(NumarkMixtrackGo, [NumarkMixtrackGo.leftShift, NumarkMixtrackGo.rightShift]);
+    // The held MODE itself also sends its own note: the MODE buttons count only their presses.
+    countInputs(NumarkMixtrackGo, [NumarkMixtrackGo.leftShift, NumarkMixtrackGo.rightShift,
+        NumarkMixtrackGo.leftDeck.mode, NumarkMixtrackGo.rightDeck.mode]);
     NumarkMixtrackGo.crossFader.activePadDeck = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     // Set the sampler gain that the Mixxx skins show, and leave the hidden volume at full.
@@ -1128,6 +1130,8 @@ NumarkMixtrackGo.browseEncoder = {
 // Long-held MODE emits a separate Shift note on each deck.
 // Only the opposite deck's held Shift permits a pad mode change.
 NumarkMixtrackGo.modeShiftHeld = [false, false];
+// Shift engaged during the current MODE press, so its release does not switch the pad mode.
+NumarkMixtrackGo.modeShiftEngaged = [false, false];
 
 /**
  * Mode LED states in the order Hot Cue, Loops, Sampler, Stems.
@@ -1190,6 +1194,22 @@ function countInputs(root, skip) {
     visit(root, 0);
 }
 
+/** A Shift tap jump stays phrase-aligned: it shrinks in steps of this many beats (4 bars). */
+const SHIFT_TAP_STEP_BEATS = 16;
+
+/**
+ * Beats to jump back without passing the track start, where Mixxx would show an empty deck.
+ * Near the start the jump shrinks by whole 4-bar steps; 0 means no jump.
+ * @param {number} wanted Beats to jump back
+ * @param {number} beatsBefore Beats between the track start and the current position
+ * @returns {number}
+ */
+const shiftTapJumpBeats = (wanted, beatsBefore) => {
+    if (!(beatsBefore > 0)) return 0;
+    if (beatsBefore + 0.01 >= wanted) return wanted;
+    return Math.floor((beatsBefore + 0.01) / SHIFT_TAP_STEP_BEATS) * SHIFT_TAP_STEP_BEATS;
+};
+
 /**
  * Shift (a held MODE) of one deck: a tap with no other input while held is a beat jump.
  * @param {0 | 1} index
@@ -1214,6 +1234,7 @@ const shiftTaps = [createShiftTap(0), createShiftTap(1)];
 NumarkMixtrackGo.rightShift = {
     input: function(_channel, _control, value, status) {
         NumarkMixtrackGo.modeShiftHeld[1] = isNoteOn(status) && value > 0;
+        if (NumarkMixtrackGo.modeShiftHeld[1]) NumarkMixtrackGo.modeShiftEngaged[1] = true;
         shiftTaps[1](NumarkMixtrackGo.modeShiftHeld[1]);
         if (NumarkMixtrackGo.rightDeck) {
             NumarkMixtrackGo.rightDeck.modeLedRefresh.shift(NumarkMixtrackGo.modeShiftHeld[1]);
@@ -1227,6 +1248,7 @@ NumarkMixtrackGo.leftShift = {
         const encoder = NumarkMixtrackGo.browseEncoder;
         encoder.leftShiftHeld = isNoteOn(status) && value > 0;
         NumarkMixtrackGo.modeShiftHeld[0] = encoder.leftShiftHeld;
+        if (encoder.leftShiftHeld) NumarkMixtrackGo.modeShiftEngaged[0] = true;
         shiftTaps[0](encoder.leftShiftHeld);
         if (NumarkMixtrackGo.leftDeck) {
             NumarkMixtrackGo.leftDeck.modeLedRefresh.shift(encoder.leftShiftHeld);
@@ -2829,7 +2851,18 @@ function createPadBank(deck) {
         // Change pad mode only while the opposite deck's Shift is held.
         modeButton: new components.Button({
             input: (_channel, _control, value, status) => {
-                if (isNoteOn(status) && value === MIDI_MAX &&
+                const pressed = isNoteOn(status) && value > 0;
+                // A MODE press while the other deck's Shift is held uses that Shift as a modifier.
+                if (pressed) inputActivity.count++;
+                if (settings.shiftTapBeatJump && !settings.padModeNeedsOppositeShift) {
+                    // The held MODE becomes Shift, so a single press switches the mode on release,
+                    // and only if Shift did not engage. Otherwise the press would leave Hot Cue mode.
+                    if (pressed) {
+                        NumarkMixtrackGo.modeShiftEngaged[index] = false;
+                    } else if (!NumarkMixtrackGo.modeShiftEngaged[index]) {
+                        select((mode + 1) % PAD_MODE_COUNT);
+                    }
+                } else if (pressed && value === MIDI_MAX &&
                     (!settings.padModeNeedsOppositeShift || NumarkMixtrackGo.modeShiftHeld[1 - index])) {
                     select((mode + 1) % PAD_MODE_COUNT);
                 }
@@ -3027,7 +3060,10 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
     this.shiftTapBeatJump = () => {
         if (!padBank.isHotcueMode() || transport.isProtected() ||
             engine.getValue(group, "track_loaded") !== 1) return;
-        engine.setValue(group, "beatjump", -settings.shiftTapBeatJumpBars * 4);
+        const beatsBefore = engine.getValue(group, "playposition") * engine.getValue(group, "duration") *
+            engine.getValue(group, "file_bpm") / 60;
+        const beats = shiftTapJumpBeats(settings.shiftTapBeatJumpBars * 4, beatsBefore);
+        if (beats > 0) engine.setValue(group, "beatjump", -beats);
     };
     this.resetPadMode = padBank.reset;
     this.clearDeckPadEffects = padBank.clearEffects;

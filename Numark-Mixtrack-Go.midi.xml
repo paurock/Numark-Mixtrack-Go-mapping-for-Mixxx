@@ -185,7 +185,10 @@
       <option variable="shiftTapBeatJump" label="Shift tap jumps back in Hot Cue mode" type="boolean" default="false">
         <description>
           In Hot Cue mode, holding MODE as Shift and releasing it without pressing anything else jumps
-          the deck back by the number of bars below. Shift used with another control does not jump.
+          the deck back by the number of bars below, but not past the track start.
+          Shift used with another control does not jump.
+          So that holding MODE does not leave Hot Cue mode, a short MODE press then switches the pad mode
+          when MODE is released, and holding MODE as Shift does not switch it.
         </description>
       </option>
       <option variable="shiftTapBeatJumpBars" label="Shift tap jump (bars)" type="enum">
