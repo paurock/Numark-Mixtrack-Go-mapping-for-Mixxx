@@ -1068,6 +1068,20 @@ test("with standard SYNC buttons both SYNC buttons still toggle Smart Sync, with
     assert.equal(m.synced("beatsync").length, 1, "a single press still syncs");
 });
 
+test("the SYNC LEDs blink with the Mixxx indicator while Smart Sync is on, and stop after", () => {
+    const m = createMapping({standard: true});
+    m.mapping.smartSync.toggle();
+    m.set("[App]", "indicator_500ms", 1);
+    assert.deepEqual([m.led("sync", 0), m.led("sync", 1)], [0x7F, 0x7F], "on");
+    m.set("[App]", "indicator_500ms", 0);
+    assert.deepEqual([m.led("sync", 0), m.led("sync", 1)], [0x00, 0x00], "off");
+    m.mapping.smartSync.toggle();
+    const dim = m.led("sync", 0);
+    m.set("[App]", "indicator_500ms", 0);
+    m.set("[App]", "indicator_500ms", 1);
+    assert.equal(m.led("sync", 0), dim, "no blinking after Smart Sync is off");
+});
+
 test("defaults start the controller as a DDJ-FLX4: the mapping's own behaviors are off", () => {
     const defaults = xmlDefaults();
     const enabled = Object.keys(defaults).filter(name => defaults[name] === true);

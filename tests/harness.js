@@ -77,7 +77,16 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
         },
         stopTimer: timer => timers.delete(timer),
         makeConnection: (group, key, callback) => {
-            const connection = {group, key, trigger: () => callback(get(group, key), group, key)};
+            const connection = {
+                group, key,
+                trigger: () => callback(get(group, key), group, key),
+                // As in Mixxx: a disconnected callback is no longer called.
+                disconnect: () => {
+                    const index = connections.indexOf(connection);
+                    if (index >= 0) connections.splice(index, 1);
+                    return index >= 0;
+                },
+            };
             connections.push(connection);
             return connection;
         },

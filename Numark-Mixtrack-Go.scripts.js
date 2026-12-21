@@ -836,7 +836,7 @@ NumarkMixtrackGo.autoNext = {
 
     makeDeck: function(deckNumber, delayMs) {
         return {
-            group: "[Channel" + deckNumber + "]",
+            group: `[Channel${deckNumber}]`,
             deckNumber: deckNumber,
             delayMs: delayMs,
             pollMs: 200,
@@ -882,7 +882,7 @@ NumarkMixtrackGo.autoNext = {
             isOtherDeckPlaying: function() {
                 const otherGroup = DECK_GROUPS[2 - this.deckNumber];
                 return engine.getValue(otherGroup, "track_loaded") === 1 &&
-                    engine.getValue(otherGroup, "play") === 1;
+                    isPlaying(otherGroup);
             },
 
             startLoadedTrack: function() {
@@ -900,7 +900,7 @@ NumarkMixtrackGo.autoNext = {
                 NumarkMixtrackGo.mainTrackHighlight.beforeReplace(this.group);
                 if (settings.autoNextFromFirstHotcue) {
                     this.startTimer.once(AUTO_NEXT_LOAD_TIMEOUT_MS, () => {
-                        console.log("Mixtrack Go Auto Next: deck " + this.deckNumber + " track did not load");
+                        console.log(`Mixtrack Go Auto Next: deck ${this.deckNumber} track did not load`);
                     });
                     script.triggerControl(this.group, "LoadSelectedTrack");
                 } else {
@@ -915,34 +915,30 @@ NumarkMixtrackGo.autoNext = {
                 this.pendingDuration = duration;
                 this.nearEndWhilePlaying = false;
                 const deck = this;
-                console.log("Mixtrack Go Auto Next: deck " + this.deckNumber +
-                    " ended; waiting " + (this.delayMs / 1000) + " seconds");
+                console.log(`Mixtrack Go Auto Next: deck ${this.deckNumber} ended; waiting ${this.delayMs / 1000} s`);
                 this.pendingTimer.once(this.delayMs, function() {
                     if (deck.inhibitManualStop ||
                         engine.getValue(deck.group, "track_loaded") !== 1 ||
                         engine.getValue(deck.group, "play") !== 0 ||
                         engine.getValue(deck.group, "duration") !== deck.pendingDuration) {
-                        console.log("Mixtrack Go Auto Next: deck " + deck.deckNumber +
-                            " cancelled due to state change");
+                        console.log(`Mixtrack Go Auto Next: deck ${deck.deckNumber} cancelled: state changed`);
                         return;
                     }
                     if (deck.isOtherDeckPlaying()) {
-                        console.log("Mixtrack Go Auto Next: deck " + deck.deckNumber +
-                            " skipped because the other deck is playing");
+                        console.log(`Mixtrack Go Auto Next: deck ${deck.deckNumber} skipped: the other deck plays`);
                         deck.wasPlaying = false;
                         return;
                     }
 
                     deck.wasPlaying = false;
-                    console.log("Mixtrack Go Auto Next: loading next library track on deck " +
-                        deck.deckNumber);
+                    console.log(`Mixtrack Go Auto Next: loading the next track on deck ${deck.deckNumber}`);
                     deck.loadNext();
                 });
             },
 
             check: function() {
                 const loaded = engine.getValue(this.group, "track_loaded") === 1;
-                const playing = engine.getValue(this.group, "play") === 1;
+                const playing = isPlaying(this.group);
                 const position = engine.getValue(this.group, "playposition");
                 const duration = engine.getValue(this.group, "duration");
 
@@ -986,8 +982,8 @@ NumarkMixtrackGo.autoNext = {
 
         [1, 2].forEach(function(deckNumber) {
             const enabled = deckNumber === 1 ? settings.autoNextLeftDeck : settings.autoNextRightDeck;
-            console.log("Mixtrack Go Auto Next: deck " + deckNumber + " " +
-                (enabled ? "enabled" : "disabled") + " (delay=" + delaySeconds + "s)");
+            const state = enabled ? "on" : "off";
+            console.log(`Mixtrack Go Auto Next: deck ${deckNumber} ${state} (delay ${delaySeconds} s)`);
             if (enabled) {
                 const deck = NumarkMixtrackGo.autoNext.makeDeck(deckNumber, delayMs);
                 NumarkMixtrackGo.autoNext.decks[deckNumber] = deck;
@@ -1024,7 +1020,6 @@ NumarkMixtrackGo.shutdown = function() {
 
 // Browse encoder: context-sensitive library navigation and Preview controls.
 const libraryFocusSidebar = 2;
-const libraryFocusTracks = 3;
 const libraryFocusNone = 0;
 const libraryFocusSearch = 1;
 // Mixxx focuses the search field when its window appears, which can happen after the mapping
@@ -1048,17 +1043,15 @@ const previewSeekStep = 0.08;
 // and Shift + press starts or stops Preview of the selected track.
 NumarkMixtrackGo.browseEncoder = {
     leftShiftHeld: false,
-    pressed: false,
     normalPushHeld: false,
     shiftedPushHeld: false,
-    shiftPressHandled: false,
+    // The current press toggled Preview: rotation is ignored until the encoder is released.
+    previewPressHeld: false,
 
     /** Shift + press: toggle Preview once per press. */
     togglePreview: function() {
-        if (this.shiftPressHandled) {
-            return;
-        }
-        this.shiftPressHandled = true;
+        if (this.previewPressHeld) return;
+        this.previewPressHeld = true;
         script.triggerControl(previewDeckGroup, "LoadSelectedTrackAndPlay");
     },
 
@@ -1081,10 +1074,8 @@ NumarkMixtrackGo.browseEncoder = {
             const direction = value === 127 ? -1 : 1;
             const shifted = this.leftShiftHeld ||
                 control === controls.browse_encoder_rotate_shift[1];
-            if (this.shiftedPushHeld || this.shiftPressHandled) {
-                return;
-            }
-            if (engine.getValue(previewDeckGroup, "play") === 1) {
+            if (this.shiftedPushHeld || this.previewPressHeld) return;
+            if (isPlaying(previewDeckGroup)) {
                 if (shifted) {
                     return;
                 }
@@ -1109,11 +1100,8 @@ NumarkMixtrackGo.browseEncoder = {
         } else {
             return;
         }
-        this.pressed = this.normalPushHeld || this.shiftedPushHeld;
         if (!isPress) {
-            if (!this.pressed) {
-                this.shiftPressHandled = false;
-            }
+            if (!this.normalPushHeld && !this.shiftedPushHeld) this.previewPressHeld = false;
             return;
         }
         if (this.shiftedPushHeld || this.leftShiftHeld) {
@@ -1177,7 +1165,7 @@ const modeTapJumpBeats = (wanted, beatsBefore) => beatsBefore + 0.01 >= wanted ?
  * @param {DeckGroup} group
  */
 function modeTapBeatJump(group) {
-    if (engine.getValue(group, "track_loaded") !== 1 || engine.getValue(group, "play") === 1) return;
+    if (engine.getValue(group, "track_loaded") !== 1 || isPlaying(group)) return;
     const beatsBefore = engine.getValue(group, "playposition") * engine.getValue(group, "duration") *
         engine.getValue(group, "file_bpm") / 60;
     const beats = modeTapJumpBeats(settings.modeTapBeatJumpBars * 4, beatsBefore);
@@ -1204,9 +1192,6 @@ NumarkMixtrackGo.leftShift = {
         if (encoder.leftShiftHeld) NumarkMixtrackGo.modeShiftEngaged[0] = true;
         if (NumarkMixtrackGo.leftDeck) {
             NumarkMixtrackGo.leftDeck.modeLedRefresh.shift(encoder.leftShiftHeld);
-        }
-        if (!encoder.leftShiftHeld && !encoder.pressed) {
-            encoder.shiftPressHandled = false;
         }
     },
 };
@@ -1241,26 +1226,20 @@ const setFadeFxFilters = (values) => {
 
 const resetFadeFxFilters = () => setFadeFxFilters([0.5, 0.5]);
 
+/**
+ * @param {string} group
+ * @returns {boolean}
+ */
+const isPlaying = group => engine.getValue(group, "play") === 1;
+
 // The Quick Effect must be active and fully wet for the manual filter to be audible.
 const enableManualQuickEffect = (group) => {
-    const slot = group.slice(0, -1) + "_Effect1]";
+    const slot = `${group.slice(0, -1)}_Effect1]`;
     if (engine.getValue(group, "enabled") !== 1) engine.setValue(group, "enabled", 1);
     if (engine.getValue(group, "mix") !== 1) engine.setValue(group, "mix", 1);
     if (engine.getValue(slot, "loaded") && !engine.getValue(slot, "enabled")) {
         engine.setValue(slot, "enabled", 1);
     }
-};
-
-const logManualQuickEffect = (group, value) => {
-    const slot = group.slice(0, -1) + "_Effect1]";
-    console.log("Mixtrack Go Filter/Low: " + group +
-        " MIDI=" + value +
-        " super1=" + engine.getValue(group, "super1") +
-        " enabled=" + engine.getValue(group, "enabled") +
-        " mix=" + engine.getValue(group, "mix") +
-        " preset=" + engine.getValue(group, "loaded_chain_preset") +
-        " slotLoaded=" + engine.getValue(slot, "loaded") +
-        " slotEnabled=" + engine.getValue(slot, "enabled"));
 };
 
 const fadeFxBothPlaying = () =>
@@ -1422,7 +1401,7 @@ function createHandoff(engine, pitchRecovery, stopDeck, delayMs) {
             cancel();
             const monitorIndex = 1 - activeIndex;
             if (settings.stopMonitorDeckOnActivation &&
-                engine.getValue(DECK_GROUPS[monitorIndex], "play") === 1) deckToStop = monitorIndex;
+                isPlaying(DECK_GROUPS[monitorIndex])) deckToStop = monitorIndex;
             const finish = () => {
                 const index = deckToStop;
                 deckToStop = null;
@@ -1470,7 +1449,8 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
     };
     const effectivePosition = value =>
         toEffectivePosition(value / MIDI_MAX * 2 - 1, isCrossfaderReversed());
-    const ledTimer = createTimer(engine);
+    /** @type {ScriptConnection | null} Blinks the SYNC LEDs while Smart Sync is enabled */
+    let blinkConnection = null;
     return {
         enabled: false,
         /** @type {number | null} */
@@ -1491,7 +1471,8 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             groups.forEach((_group, index) => this.refreshLed(index));
         },
         stop: function() {
-            ledTimer.stop();
+            if (blinkConnection) blinkConnection.disconnect();
+            blinkConnection = null;
             this.enabled = false;
             pitchRecovery.stop();
             this.refreshLeds();
@@ -1510,8 +1491,8 @@ function createSmartSync(engine, led, trigger, pitchRecovery) {
             }
             this.blink = true;
             this.refreshLeds();
-            ledTimer.every(250, () => {
-                this.blink = get("[App]", "indicator_500ms") !== 0;
+            blinkConnection = engine.makeConnection("[App]", "indicator_500ms", value => {
+                this.blink = value !== 0;
                 this.refreshLeds();
             });
             this.checkCurrentPosition();
@@ -1867,7 +1848,7 @@ NumarkMixtrackGo.filterLowSwitcher = new components.Button({
                 filterLowSwitch = 0;
                 fadeFxGroups.forEach(enableManualQuickEffect);
             }
-            console.log("Mixtrack Go Filter/Low: mode=" + (filterLowSwitch === 0 ? "FILTER" : "LOW"));
+            console.log(`Mixtrack Go Filter/Low: mode=${filterLowSwitch === 0 ? "FILTER" : "LOW"}`);
         }
     },
 });
@@ -1978,7 +1959,7 @@ function createVolumeFade(engine, group, durationMs) {
         },
         // A second press reverses a fade rather than causing an abrupt cut.
         toggle: function() {
-            const playing = engine.getValue(group, "play") === 1;
+            const playing = isPlaying(group);
             const starting = this.direction ? this.direction === "out" : !playing;
             const volume = engine.getValue(group, "volume");
             timer.stop();
@@ -2026,7 +2007,7 @@ function createTransport(deck) {
         () => { if (startedIntoMix) NumarkMixtrackGo.smartSync.confirmPhase(deck.index); });
     const motion = settings.vinylTransportEnabled ? vinyl : fade;
 
-    const isPlaying = () => engine.getValue(group, "play") === 1;
+    const isDeckPlaying = () => isPlaying(group);
     // The deck stands on the CUE point or a hotcue, within 50 ms.
     const isAtCue = () => {
         const samples = engine.getValue(group, "track_samples");
@@ -2039,7 +2020,7 @@ function createTransport(deck) {
         return cues.some(cue => cue >= 0 && Math.abs(position - cue) <= tolerance);
     };
     const startsInstantly = () => settings.instantStartFromCue && isAtCue();
-    const isProtected = () => settings.hardActiveDeckLock && !isMonitorDeck(group) && isPlaying();
+    const isProtected = () => settings.hardActiveDeckLock && !isMonitorDeck(group) && isDeckPlaying();
     const autoNext = () => NumarkMixtrackGo.autoNext.decks[number];
     const suppressAutoNext = () => {
         if (autoNext()) autoNext().suppress();
@@ -2062,7 +2043,7 @@ function createTransport(deck) {
         if (playing !== previousPlayState) {
             previousPlayState = playing;
             phaseConfirm.stop();
-            startedIntoMix = playing === 1 && engine.getValue(deck.otherGroup, "play") === 1;
+            startedIntoMix = playing === 1 && isPlaying(deck.otherGroup);
             if (playing === 1) {
                 NumarkMixtrackGo.smartSync.deckStarted(deck.index);
                 if (startedIntoMix) phaseConfirm.once(PHASE_CONFIRM_MS, () => {
@@ -2081,7 +2062,7 @@ function createTransport(deck) {
     });
 
     return {
-        loadWait, isPlaying, isProtected, stop, suppressAutoNext,
+        loadWait, isPlaying: isDeckPlaying, isProtected, stop, suppressAutoNext,
         refreshLed: () => playConnection.trigger(),
         cancelVinyl: () => vinyl.cancel(),
         cancelAutoNext: () => {
@@ -2089,7 +2070,7 @@ function createTransport(deck) {
         },
         // The crossfader already fades the deck in, so start at full volume.
         autoStart: () => {
-            if (isPlaying()) return;
+            if (isDeckPlaying()) return;
             loadWait.stop();
             if (autoNext()) {
                 autoNext().cancelPending();
@@ -2105,7 +2086,7 @@ function createTransport(deck) {
         toggle: () => {
             if (isProtected()) return;
             loadWait.stop();
-            const starting = motion.direction ? motion.direction === "out" : !isPlaying();
+            const starting = motion.direction ? motion.direction === "out" : !isDeckPlaying();
             if (autoNext()) {
                 autoNext().cancelPending();
                 autoNext().inhibitManualStop = !starting;
@@ -2122,7 +2103,7 @@ function createTransport(deck) {
             engine.setValue(group, "playposition", 0);
         },
         stopForMonitor: () => {
-            if (engine.getValue(group, "track_loaded") !== 1 || !isPlaying()) return;
+            if (engine.getValue(group, "track_loaded") !== 1 || !isDeckPlaying()) return;
             vinyl.cancel();
             engine.setValue(group, "scratch2_enable", 0);
             engine.setValue(group, "scratch2", 0);
@@ -2207,7 +2188,7 @@ function createPlayButton(deck, transport) {
  */
 function createTrackLoader(deck, transport) {
     const {group, otherGroup} = deck;
-    const log = message => console.log("Mixtrack Go LOAD " + group + ": " + message);
+    const log = message => console.log(`Mixtrack Go LOAD ${group}: ${message}`);
     const isLoaded = deckGroup => engine.getValue(deckGroup, "track_loaded") === 1;
 
     // This is a LOAD gesture policy, not a guarantee of acoustic silence: the crossfader must
@@ -2435,7 +2416,7 @@ function createHotcueMover(group) {
         /** @param {string} hotcue Control prefix, for example hotcue_1 */
         remember: hotcue => {
             target = null;
-            if (engine.getValue(group, "play") === 1 ||
+            if (isPlaying(group) ||
                 engine.getValue(group, `${hotcue}_type`) === HOTCUE_TYPE_LOOP) return;
             target = hotcuePositionNow(group);
         },
@@ -2447,7 +2428,7 @@ function createHotcueMover(group) {
             if (target === null) return false;
             placeHotcue(group, hotcue, target);
             // The first press may have started playback.
-            if (engine.getValue(group, "play") === 1) engine.setValue(group, "play", 0);
+            if (isPlaying(group)) engine.setValue(group, "play", 0);
             engine.setValue(group, "playposition",
                 clamp(target / engine.getValue(group, "track_samples"), 0, 1));
             target = null;
@@ -2527,7 +2508,7 @@ function createHotcuePads(deck, isSelected) {
             const second = isDoublePress(pad);
             if (status === 0) {
                 mover.forget();
-                const playing = engine.getValue(group, "play") === 1;
+                const playing = isPlaying(group);
                 const needsDoublePress = playing ? settings.hotcueDoublePressOnPlayingDeck
                     : settings.hotcueDoublePressOnStoppedDeck;
                 if (needsDoublePress && !second) {
@@ -2723,7 +2704,7 @@ function createSamplerPads(deck, isSelected) {
                 press.held = true;
                 press.timer.once(1000, () => {
                     press.longPress = true;
-                    if (engine.getValue(sampler, "play") === 1) script.triggerControl(sampler, "stop");
+                    if (isPlaying(sampler)) script.triggerControl(sampler, "stop");
                 });
                 return;
             }
@@ -2916,11 +2897,9 @@ const createTempoFader = (deck, transport) => new components.Pot({
  * @param {DeckContext} deck
  */
 const createFilterPot = deck => new components.Pot({
-    lastDiagnosticBucket: -1,
     input: function(_channel, _control, value) {
         const newValue = Math.round(script.absoluteLin(value, 0, 1, 0, MIDI_MAX) * 100) / 100;
         if (filterLowSwitch !== 0) {
-            this.lastDiagnosticBucket = -1;
             // Mixxx logs "Value was outside of limits, clamped" when the value is 1.
             engine.setParameter(lowEqGroups[deck.index], "parameter1", newValue);
             return;
@@ -2928,11 +2907,6 @@ const createFilterPot = deck => new components.Pot({
         const effectGroup = fadeFxGroups[deck.index];
         enableManualQuickEffect(effectGroup);
         engine.setValue(effectGroup, "super1", newValue);
-        const bucket = value === MIDI_MAX ? 5 : value === 0 ? 0 : 1 + Math.floor(value / 32);
-        if (bucket !== this.lastDiagnosticBucket) {
-            this.lastDiagnosticBucket = bucket;
-            logManualQuickEffect(effectGroup, value);
-        }
     },
 });
 
