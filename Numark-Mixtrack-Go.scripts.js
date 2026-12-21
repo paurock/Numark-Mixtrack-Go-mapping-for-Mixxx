@@ -85,6 +85,8 @@ const SETTING_PARSERS = {
     stemsButtonsAsModeKeys: booleanSetting(false),
     hotcueSeekOnly: booleanSetting(false),
     hotcueDoublePressOnPlayingDeck: booleanSetting(false),
+    shiftTapBeatJump: booleanSetting(false),
+    shiftTapBeatJumpBars: numberSetting(16, 1, 64),
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
@@ -785,6 +787,7 @@ NumarkMixtrackGo.init = function() {
 
     NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0);
     NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1);
+    countInputs(NumarkMixtrackGo, [NumarkMixtrackGo.leftShift, NumarkMixtrackGo.rightShift]);
     NumarkMixtrackGo.crossFader.activePadDeck = null;
     NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
     // Set the sampler gain that the Mixxx skins show, and leave the hidden volume at full.
@@ -1158,9 +1161,60 @@ function createModeLedRefresh(engine, render) {
     };
 }
 
+/**
+ * Every controller input increments this count, so a Shift tap can be told from
+ * Shift held as a modifier for another control.
+ */
+const inputActivity = {count: 0};
+
+/**
+ * Count the inputs of every script binding under root: methods named input, inputWheel, inputTouch.
+ * @param {object} root
+ * @param {object[]} skip Objects whose inputs are not counted
+ */
+function countInputs(root, skip) {
+    const seen = new Set(skip);
+    const visit = (node, depth) => {
+        if (!node || typeof node !== "object" || seen.has(node) || depth > 3) return;
+        seen.add(node);
+        ["input", "inputWheel", "inputTouch"].forEach(name => {
+            const input = node[name];
+            if (typeof input !== "function") return;
+            node[name] = function(...args) {
+                inputActivity.count++;
+                return input.apply(this, args);
+            };
+        });
+        Object.keys(node).forEach(key => visit(node[key], depth + 1));
+    };
+    visit(root, 0);
+}
+
+/**
+ * Shift (a held MODE) of one deck: a tap with no other input while held is a beat jump.
+ * @param {0 | 1} index
+ * @returns {(held: boolean) => void}
+ */
+function createShiftTap(index) {
+    /** @type {number | null} */
+    let countAtPress = null;
+    return held => {
+        if (held) {
+            countAtPress = inputActivity.count;
+            return;
+        }
+        const tapped = countAtPress === inputActivity.count;
+        countAtPress = null;
+        const deck = getDecks()[index];
+        if (tapped && settings.shiftTapBeatJump && deck) deck.shiftTapBeatJump();
+    };
+}
+const shiftTaps = [createShiftTap(0), createShiftTap(1)];
+
 NumarkMixtrackGo.rightShift = {
     input: function(_channel, _control, value, status) {
         NumarkMixtrackGo.modeShiftHeld[1] = isNoteOn(status) && value > 0;
+        shiftTaps[1](NumarkMixtrackGo.modeShiftHeld[1]);
         if (NumarkMixtrackGo.rightDeck) {
             NumarkMixtrackGo.rightDeck.modeLedRefresh.shift(NumarkMixtrackGo.modeShiftHeld[1]);
         }
@@ -1173,6 +1227,7 @@ NumarkMixtrackGo.leftShift = {
         const encoder = NumarkMixtrackGo.browseEncoder;
         encoder.leftShiftHeld = isNoteOn(status) && value > 0;
         NumarkMixtrackGo.modeShiftHeld[0] = encoder.leftShiftHeld;
+        shiftTaps[0](encoder.leftShiftHeld);
         if (NumarkMixtrackGo.leftDeck) {
             NumarkMixtrackGo.leftDeck.modeLedRefresh.shift(encoder.leftShiftHeld);
         }
@@ -2755,6 +2810,7 @@ function createPadBank(deck) {
     return {
         stems, select, refreshModeLeds, modeLedRefresh,
         reset: () => select(PadMode.HOTCUE),
+        isHotcueMode: isMode(PadMode.HOTCUE),
         refreshHotcues: hotcues.render,
         releaseHotcues: hotcues.release,
         clearEffects: () => {
@@ -2964,6 +3020,15 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
 
     this.modeLedRefresh = padBank.modeLedRefresh;
     this.selectPadMode = padBank.select;
+    /**
+     * Shift tap in Hot Cue mode: jump back by the configured number of bars (4 beats each).
+     * The Hard Active Deck Lock blocks it like the other transport controls.
+     */
+    this.shiftTapBeatJump = () => {
+        if (!padBank.isHotcueMode() || transport.isProtected() ||
+            engine.getValue(group, "track_loaded") !== 1) return;
+        engine.setValue(group, "beatjump", -settings.shiftTapBeatJumpBars * 4);
+    };
     this.resetPadMode = padBank.reset;
     this.clearDeckPadEffects = padBank.clearEffects;
 

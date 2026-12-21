@@ -1258,6 +1258,44 @@ test("Shift + CUE returns to the track start and never loads the previous track"
     assert.deepEqual([loads.count, moves], [0, 0]);
 });
 
+test("a Shift tap in Hot Cue mode jumps back 16 bars, Shift used with another control does not", () => {
+    const m = createMapping({settings: {shiftTapBeatJump: true}});
+    const jumps = [];
+    m.connect(LEFT, "beatjump", value => jumps.push(value));
+    m.set(LEFT, "track_loaded", 1);
+    const shift = held => m.mapping.leftShift.input(0, 0x20, held ? 127 : 0, held ? 0x90 : 0x80);
+    const tap = between => {
+        shift(true);
+        if (between) between();
+        shift(false);
+        m.set(LEFT, "beatjump", 0);
+    };
+    tap();
+    assert.deepEqual(jumps.filter(Boolean), [-64], "tap");
+    const note = m.mapping.controls.pad1[0][1];
+    tap(() => m.mapping.leftDeck.pads[0].input(0, note + 8, 127));
+    tap(() => m.mapping.leftDeck.returnToStartButton.input(0, 0x05, 127, 0x90));
+    tap(() => m.mapping.rightDeck.mode.input(1, 0x30, 127, 0x91));
+    assert.deepEqual(jumps.filter(Boolean), [-64], "Shift with a pad, CUE or the other MODE");
+    m.mapping.leftDeck.selectPadMode(1);
+    tap();
+    assert.deepEqual(jumps.filter(Boolean), [-64], "not in Loops mode");
+});
+
+test("the Shift tap jump uses the configured bars and is off by default", () => {
+    const run = settings => {
+        const m = createMapping({settings});
+        let jump = 0;
+        m.connect(RIGHT, "beatjump", value => { if (value) jump = value; });
+        m.set(RIGHT, "track_loaded", 1);
+        m.mapping.rightShift.input(1, 0x20, 127, 0x91);
+        m.mapping.rightShift.input(1, 0x20, 0, 0x81);
+        return jump;
+    };
+    assert.equal(run({shiftTapBeatJump: true, shiftTapBeatJumpBars: 8}), -32);
+    assert.equal(run({}), 0);
+});
+
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {
     const m = createMapping({settings: {autoPflBothInCenter: true}});
     const pfl = () => [m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")];

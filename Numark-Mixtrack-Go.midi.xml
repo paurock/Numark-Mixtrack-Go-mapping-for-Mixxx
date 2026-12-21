@@ -182,6 +182,15 @@
           Pads that already have a Hot Cue work with a single press. Uses the Hot Cue double-press time below.
         </description>
       </option>
+      <option variable="shiftTapBeatJump" label="Shift tap jumps back in Hot Cue mode" type="boolean" default="false">
+        <description>
+          In Hot Cue mode, holding MODE as Shift and releasing it without pressing anything else jumps
+          the deck back by the number of bars below. Shift used with another control does not jump.
+        </description>
+      </option>
+      <option variable="shiftTapBeatJumpBars" label="Shift tap jump (bars)" type="integer" min="1" max="64" step="1" default="16">
+        <description>Bars to jump back on a Shift tap. One bar is 4 beats.</description>
+      </option>
       <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
         <description>
           Holding the pad of an existing Hot Cue for the time below deletes it. The press itself still
