@@ -2413,8 +2413,11 @@ function createHotcueMover(group) {
 }
 
 /**
- * Hot Cue mode: press sets or recalls a hotcue. Shift, or an optional long press, deletes it.
- * On a stopped deck, setting a hotcue needs a double press, which also moves an existing one.
+ * Hot Cue mode, as on the DDJ-FLX4: an empty pad sets a hotcue, Shift + pad deletes it.
+ * On a playing deck a press jumps to the hotcue. On a stopped deck holding the pad plays
+ * from the hotcue, and the release returns to it and stops (Mixxx hotcue_X_activate).
+ * Options: seek only, delete by a long press (then the press starts playback as before),
+ * and a double press on a stopped deck to set or move a hotcue.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2433,6 +2436,14 @@ function createHotcuePads(deck, isSelected) {
     const holdTimers = PAD_NUMBERS.map(() => createTimer(engine));
     const doublePressTimers = PAD_NUMBERS.map(() => createTimer(engine));
     const mover = createHotcueMover(group);
+    // Pads whose hotcue_X_activate is held, so the release ends a preview.
+    const activated = PAD_NUMBERS.map(() => false);
+    /** @param {number} pad */
+    const deactivate = pad => {
+        if (!activated[pad - 1]) return;
+        activated[pad - 1] = false;
+        engine.setValue(group, `hotcue_${pad}_activate`, 0);
+    };
     /**
      * @param {number} pad
      * @returns {boolean} This is the second of two quick presses on the same pad
@@ -2446,11 +2457,17 @@ function createHotcuePads(deck, isSelected) {
     };
     return {
         render: () => connections.forEach(connection => connection.trigger()),
-        release: () => [...holdTimers, ...doublePressTimers].forEach(timer => timer.stop()),
+        release: () => {
+            [...holdTimers, ...doublePressTimers].forEach(timer => timer.stop());
+            PAD_NUMBERS.forEach(deactivate);
+        },
         input: (pad, pressed, shifted) => {
             const hold = holdTimers[pad - 1];
             hold.stop();
-            if (!pressed) return;
+            if (!pressed) {
+                deactivate(pad);
+                return;
+            }
             const hotcue = `hotcue_${pad}`;
             const clear = () => pulseControl(group, `${hotcue}_clear`);
             if (shifted) {
@@ -2473,11 +2490,17 @@ function createHotcuePads(deck, isSelected) {
                 mover.remember(hotcue);
             }
             if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
+            if (!settings.hotcueSeekOnly && !settings.hotcueHoldToDelete) {
+                // Mixxx jumps on a playing deck and previews on a stopped one.
+                activated[pad - 1] = true;
+                engine.setValue(group, `${hotcue}_activate`, 1);
+                return;
+            }
+            // Status 2 means that a saved loop is enabled or the hotcue is previewing.
             if (status === 1) {
                 script.triggerControl(group,
                     `${hotcue}_${settings.hotcueSeekOnly ? "goto" : "gotoandplay"}`);
             }
-            // Status 2 means that a saved loop is enabled or the hotcue is previewing.
         },
     };
 }

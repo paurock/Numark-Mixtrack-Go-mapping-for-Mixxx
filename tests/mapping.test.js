@@ -691,7 +691,7 @@ test("on a stopped deck only a quick double press sets a Hot Cue", () => {
 test("on a playing deck a single press sets a Hot Cue and the next press recalls it", () => {
     const m = createMapping();
     const set = countRequests(m, "hotcue_1_set");
-    const jumped = countRequests(m, "hotcue_1_gotoandplay");
+    const jumped = countRequests(m, "hotcue_1_activate");
     m.set(LEFT, "play", 1);
     tapPad(m);
     assert.equal(set.count, 1);
@@ -706,7 +706,7 @@ for (const play of [0, 1]) {
     test(`an existing Hot Cue is recalled by a single press (play=${play})`, () => {
         const m = createMapping();
         const set = countRequests(m, "hotcue_1_set");
-        const jumped = countRequests(m, "hotcue_1_gotoandplay");
+        const jumped = countRequests(m, "hotcue_1_activate");
         m.set(LEFT, "play", play);
         m.set(LEFT, "hotcue_1_status", 1);
         tapPad(m);
@@ -719,9 +719,11 @@ const deckAt = (m, position, play = 0) => {
         track_samples: 20000000, play, playposition: position, hotcue_1_status: 1, hotcue_1_position: 1000000,
     })) m.set(LEFT, key, value);
     // Simulate the jump made by Mixxx.
-    m.connect(LEFT, "hotcue_1_gotoandplay", value => {
-        if (value) m.set(LEFT, "playposition", m.get(LEFT, "hotcue_1_position") / 20000000);
-    });
+    for (const key of ["hotcue_1_gotoandplay", "hotcue_1_activate"]) {
+        m.connect(LEFT, key, value => {
+            if (value) m.set(LEFT, "playposition", m.get(LEFT, "hotcue_1_position") / 20000000);
+        });
+    }
 };
 
 test("double press on a stopped deck moves the Hot Cue and returns to the new position", () => {
@@ -768,25 +770,42 @@ for (const [name, {play = 0, type = 1, between = () => {}}] of Object.entries({
     });
 }
 
-test("a Hot Cue press plays by default and only seeks with the option", () => {
-    for (const [hotcueSeekOnly, expected] of [[false, "gotoandplay"], [true, "goto"]]) {
-        const m = createMapping({settings: {hotcueSeekOnly}});
-        const play = countRequests(m, "hotcue_1_gotoandplay");
-        const seek = countRequests(m, "hotcue_1_goto");
+test("Hot Cue pads work as on the DDJ-FLX4, and the options keep the previous requests", () => {
+    for (const [settings, expected] of [
+        [{}, {activate: 1, play: 0, seek: 0}],
+        [{hotcueSeekOnly: true}, {activate: 0, play: 0, seek: 1}],
+        [{hotcueHoldToDelete: true}, {activate: 0, play: 1, seek: 0}],
+    ]) {
+        const m = createMapping({settings});
+        const counts = {
+            activate: countRequests(m, "hotcue_1_activate"),
+            play: countRequests(m, "hotcue_1_gotoandplay"),
+            seek: countRequests(m, "hotcue_1_goto"),
+        };
         m.set(LEFT, "hotcue_1_status", 1);
-        m.mapping.leftDeck.selectPadMode(0);
-        const note = m.mapping.controls.pad1[0][1];
-        m.mapping.leftDeck.pads[0].input(0, note, 127);
-        m.mapping.leftDeck.pads[0].input(0, note, 0);
-        assert.deepEqual([play.count, seek.count], expected === "gotoandplay" ? [1, 0] : [0, 1],
-            `hotcueSeekOnly=${hotcueSeekOnly}`);
+        padInput(m, 127);
+        const pressed = m.get(LEFT, "hotcue_1_activate");
+        padInput(m, 0);
+        const name = JSON.stringify(settings);
+        assert.deepEqual(Object.fromEntries(Object.entries(counts).map(([key, c]) => [key, c.count])), expected, name);
+        // Mixxx previews while hotcue_1_activate is 1, so the release must set it back to 0.
+        assert.deepEqual([pressed, m.get(LEFT, "hotcue_1_activate")], [expected.activate, 0], name);
     }
+});
+
+test("leaving Hot Cue mode while a pad is held ends the preview", () => {
+    const m = createMapping();
+    m.set(LEFT, "hotcue_1_status", 1);
+    padInput(m, 127);
+    assert.equal(m.get(LEFT, "hotcue_1_activate"), 1);
+    m.mapping.leftDeck.selectPadMode(1);
+    assert.equal(m.get(LEFT, "hotcue_1_activate"), 0);
 });
 
 test("moving a Hot Cue undoes playback started by the first press", () => {
     const m = createMapping();
     deckAt(m, 0);
-    m.connect(LEFT, "hotcue_1_gotoandplay", value => { if (value) m.set(LEFT, "play", 1); });
+    m.connect(LEFT, "hotcue_1_activate", value => { if (value) m.set(LEFT, "play", 1); });
     tapPad(m);
     assert.equal(m.get(LEFT, "play"), 1);
     tapPad(m);

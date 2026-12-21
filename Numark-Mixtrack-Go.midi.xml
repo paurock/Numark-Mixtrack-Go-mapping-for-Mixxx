@@ -170,14 +170,16 @@
       </option>
       <option variable="hotcueSeekOnly" label="Hot Cue press does not start playback" type="boolean" default="false">
         <description>
-          When disabled, pressing an existing Hot Cue jumps to it and plays, as on most DJ controllers.
-          When enabled, pressing an existing Hot Cue only seeks to its position: a stopped deck stays stopped.
+          When disabled, as on the DDJ-FLX4: on a playing deck a press jumps to the Hot Cue; on a stopped deck
+          holding the pad plays from the Hot Cue, and the release returns to it and stops.
+          When enabled, a press only seeks to the Hot Cue: a stopped deck stays stopped.
         </description>
       </option>
       <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
         <description>
           Holding the pad of an existing Hot Cue for the time below deletes it. The press itself still
-          jumps to the Hot Cue. Shift + pad always deletes immediately.
+          jumps to the Hot Cue and plays, so holding no longer previews on a stopped deck.
+          Shift + pad always deletes immediately.
         </description>
       </option>
       <option variable="hotcueDeleteHoldSeconds" label="Hot Cue delete hold time (seconds)" type="real" min="0.5" max="2" step="0.1" precision="1" default="1">
