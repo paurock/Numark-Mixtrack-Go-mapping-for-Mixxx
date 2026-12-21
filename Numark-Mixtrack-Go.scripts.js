@@ -2252,24 +2252,16 @@ function createTrackLoader(deck, transport) {
  * Cue buttons of one deck.
  * @param {DeckContext} deck
  * @param {ReturnType<typeof createTransport>} transport
- * @param {ReturnType<typeof createTrackLoader>} loader
- * @param {() => void} resetPadMode
  */
-function createCueButtons(deck, transport, loader, resetPadMode) {
+function createCueButtons(deck, transport) {
     const {group} = deck;
     const cueSet = createTimer(engine);
     return {
         stop: cueSet.stop,
         // Shift + Cue (per Numark/Serato docs): returns the track to its beginning and moves the
-        // cue point there. At the start of the track, loads the previous track from the list.
-        startOrPrevious: createPressButton(() => {
+        // cue point there.
+        returnToStart: createPressButton(() => {
             if (transport.isProtected()) return;
-            resetPadMode();
-            if (engine.getValue(group, "playposition") <= 0.001) {
-                engine.setValue("[Playlist]", "SelectTrackKnob", -1);
-                loader.replaceTrack(() => script.triggerControl(group, "LoadSelectedTrack"));
-                return;
-            }
             pulseControl(group, "start");
             // The seek needs a moment to be applied before the cue can be set at the new position.
             cueSet.once(50, () => pulseControl(group, "cue_set"));
@@ -2945,7 +2937,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
     const transport = createTransport(deck);
     const padBank = createPadBank(deck);
     const loader = createTrackLoader(deck, transport);
-    const cues = createCueButtons(deck, transport, loader, padBank.reset);
+    const cues = createCueButtons(deck, transport);
     const jog = createJog(deck, transport);
 
     this.playFadeButton = createPlayButton(deck, transport);
@@ -2960,7 +2952,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
     }));
     this.guardedCue = cues.cue;
     this.playCueGoToAndPlayButton = cues.playFromCue;
-    this.cueGoToAndPlayDoubleTapButton = cues.startOrPrevious;
+    this.returnToStartButton = cues.returnToStart;
     this.jogWheel = jog.wheel;
     this.jogShiftScrub = jog.shiftScrub;
     this.tempoFader = createTempoFader(deck, transport);

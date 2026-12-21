@@ -929,7 +929,7 @@
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>NumarkMixtrackGo.leftDeck.cueGoToAndPlayDoubleTapButton.input</key>
+        <key>NumarkMixtrackGo.leftDeck.returnToStartButton.input</key>
         <description>cue_shift</description>
         <status>0x90</status>
         <midino>0x05</midino>
@@ -939,7 +939,7 @@
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>NumarkMixtrackGo.rightDeck.cueGoToAndPlayDoubleTapButton.input</key>
+        <key>NumarkMixtrackGo.rightDeck.returnToStartButton.input</key>
         <description>cue_shift</description>
         <status>0x91</status>
         <midino>0x05</midino>

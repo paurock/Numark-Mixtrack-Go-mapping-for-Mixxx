@@ -1239,6 +1239,25 @@ test("Shift + rotate moves three entries in the folder tree and in the track lis
     }
 });
 
+test("Shift + CUE returns to the track start and never loads the previous track", () => {
+    const m = createMapping();
+    const loads = countRequests(m, "LoadSelectedTrack");
+    let moves = 0;
+    m.connect("[Playlist]", "SelectTrackKnob", () => { moves++; });
+    const press = () => {
+        m.mapping.leftDeck.returnToStartButton.input(0, 0x05, 127, 0x90);
+        m.mapping.leftDeck.returnToStartButton.input(0, 0x05, 0, 0x80);
+        m.advance(100);
+    };
+    m.set(LEFT, "playposition", 0.5);
+    let starts = 0;
+    m.connect(LEFT, "start", value => { if (value) { starts++; m.set(LEFT, "playposition", 0); } });
+    press();
+    press();
+    assert.equal(starts, 2);
+    assert.deepEqual([loads.count, moves], [0, 0]);
+});
+
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {
     const m = createMapping({settings: {autoPflBothInCenter: true}});
     const pfl = () => [m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")];

@@ -43,7 +43,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | With **SYNC buttons work as Smart Sync**: SYNC hold ≥1 s | Toggle Sync Lock on both decks; no effect while Smart Sync is enabled |
 | With **SYNC buttons work as Smart Sync**: three quick presses | With Smart Sync enabled, reset the monitor deck to the original tempo of its track |
 | With **SYNC buttons work as Smart Sync**: both SYNC buttons hold ≥1 s | Toggle Smart Sync |
-| Shift + CUE | Return to the track start and set the cue point there; at the start, load the previous library track |
+| Shift + CUE | Return to the track start and set the cue point there |
 | Channel headphone/PFL | Standard headphone monitoring; no Shift+PFL eject |
 | Shift + LOAD 1 | Toggle the two Filter/Low knobs between Quick Effect and Low EQ |
 | Shift + LOAD 2 | Toggle jog vinyl mode |

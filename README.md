@@ -138,7 +138,6 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 |15      | Instru             | The Instrumental button activates an instrumental from the loaded track. This is a STEMS button. |
 |16      | Cue                | Sets the cue point or moves to the main cue point and stops. See options at **Preferences** > **Deck** > **Cue mode**. |
 | -      | Shift Cue          | Returns to the start of the track and sets the cue point there. |
-| -      | Shift Cue (at the track start) | Loads the previous track on the Library. This action is prevented if **Preferences** > **Deck** > **Loading a track, when a deck is playing** is set to Reject. |
 |17      | Sync               | Tap to trigger beat sync (syncs tempo and phase); hold to turn on Sync Lock, tap again to turn it off. **SYNC buttons work as Smart Sync** adds the Smart Sync controls. |
 |18      | Play/Pause         | Optional fade-in when starting and fade-out before pausing (0 s by default); uses software channel volume. |
 | -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. |
