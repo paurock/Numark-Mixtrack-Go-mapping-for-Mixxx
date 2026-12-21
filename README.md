@@ -5,21 +5,16 @@ To use this mapping, put both **Numark-Mixtrack-Go.midi.xml** and **Numark-Mixtr
 See Preferences -> Library -> Setting Directory -> Open Mixxx Settings Folder.
 
 Branches:
- - **main** - holds the version included in mixxx (still in review)
- - **alpha** - holds the most recent version
-    - Here will be the most recent features and bugfixes.
-    - If you find some problem with the mapping, post a comment in the forum thread and i'll upload the fixed version here.
+ - **main** — the current enhanced mapping, shown on the repository home page.
+ - **enhanced** — where new enhancements land first; merged into main when they are ready.
 
-**Latest enhanced mapping files:** download here (right click + Save Link As)
+**Enhanced mapping files (current branch):** right click + Save Link As
  - [Numark-Mixtrack-Go.midi.xml](https://raw.githubusercontent.com/paurock/Numark-Mixtrack-Go-mapping-for-Mixxx/enhanced/Numark-Mixtrack-Go.midi.xml)
  - [Numark-Mixtrack-Go.scripts.js](https://raw.githubusercontent.com/paurock/Numark-Mixtrack-Go-mapping-for-Mixxx/enhanced/Numark-Mixtrack-Go.scripts.js)
 
- **alpha version extra features and bugfixes:**
- - Workaround for issue https://github.com/mixxxdj/mixxx/issues/17444 (Learning Wizard deletes settings contents from the xml)
-   - In case you want to use the Learning Wizard and the settings get deleted, the alpha version will fallback to default values.
-   - There's 2 alternatives to keep using settings:
-     - https://github.com/josefveiga/Numark-Mixtrack-Go-mapping-for-Mixxx/issues/27#issuecomment-6749085828
-     - At the top of the script.js file, all the settings can be directly changed there.
+**Start here:** [Enhanced control reference and installation guide](ENHANCED_README.md) · [Changelog](CHANGELOG.md). Both mapping files must be installed together. This branch is a review candidate and has not passed full hardware regression testing.
+
+**Original upstream:** [josefveiga/Numark-Mixtrack-Go-mapping-for-Mixxx](https://github.com/josefveiga/Numark-Mixtrack-Go-mapping-for-Mixxx). The original author's alpha branch may contain other changes; the links above intentionally target our `enhanced` branch.
 
 # Numark Mixtrack Go
 
@@ -79,6 +74,14 @@ Available user settings:
        - this delay should be long enough for the lightshow termination to finish.
 
 
+### Configurable Play/Pause fade
+
+Under **Mapping Settings → Play/Pause Fade**, set `Play/Pause Fade Duration (seconds)` from **0.0 to 10.0** in **0.1 s** steps (default **0 s**, PLAY acts at once). The setting applies to both decks for fade-in and fade-out; **0.0** disables fading. Reload the mapping after applying changes.
+
+### Optional Auto Next (Decks 1 and 2)
+
+In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/or `Enable Auto Next on Deck 2`. Each switch independently enables Auto Next for its deck; both are **off by default**. `Auto Next Delay (seconds)` is shared (0–30, default 3). After a track ends naturally, the mapping waits the configured delay, advances the highlighted library selection, then loads and plays the selected track on the same deck. The other deck is unaffected; if it is playing a loaded track when the delay expires, Auto Next skips the transition. Auto DJ is not used. Both decks share the library selection, so simultaneous endings may lead to unexpected selection. See the [enhanced guide](ENHANCED_README.md#optional-auto-next-decks-1-and-2) for limitations and testing.
+
 ## Controller Layout
 
 - The Numark Mixtrack Go's layout has 3 sections:
@@ -95,8 +98,8 @@ Available user settings:
 
 | Number | Control        | Function |
 | ------ | --------       | -------- |
-| 1      | Browser        | A knob for browsing the Library. If pushed, loads a track on the Preview Deck. |
-| 2      | Load           | Each button loads a track to the Deck on their side. |
+| 1      | Browser        | Navigate the library; press to move between the library tree and the track list; Shift + press to toggle Preview, rotate while previewing to seek. See enhanced guide. |
+| 2      | Load           | Short press loads the selected track; double press clones the opposite deck; 1-second hold ejects when playback is stopped. |
 | -      | Shift Load1    | Switches the filter/low knobs between controlling the Low EQ and the Filter (or any other) Effect. |
 | -      | Shift Load2    | Toggles the Vinyl mode in the Jogwheel. |
 | 3      | Bluetooth      | There is currently no functionality for this LED in Mixxx. |
@@ -134,11 +137,10 @@ Available user settings:
 |14      | Acapel             | The Acappella button activates an acappella from the loaded track. This is a STEMS button. |
 |15      | Instru             | The Instrumental button activates an instrumental from the loaded track. This is a STEMS button. |
 |16      | Cue                | Sets the cue point or moves to the main cue point and stops. See options at **Preferences** > **Deck** > **Cue mode**. |
-| -      | Shift Cue          | Moves to the main cue point and resumes playing from there. |
-| -      | Shift Cue(2x)      | Loads the previous track on the Library and starts playing it from the main cue point. This action is prevented if **Preferences** > **Deck** > **Loading a track, when a deck is playing** is set to Reject. |
-|17      | Sync               | Long Press to activate Sync Lock. Tap to trigger beat sync (syncs tempo and phase). |
-|18      | Play/Pause         | Plays or Pauses the track. |
-| -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. Same as Shift + Cue. |
+| -      | Shift Cue          | Returns to the start of the track and sets the cue point there. |
+|17      | Sync               | Tap to trigger beat sync (syncs tempo and phase); hold to turn on Sync Lock, tap again to turn it off. **SYNC buttons work as Smart Sync** adds the Smart Sync controls. |
+|18      | Play/Pause         | Optional fade-in when starting and fade-out before pausing (0 s by default); uses software channel volume. |
+| -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. |
 
 ```{note}
    Acapel and Instru functions require a STEMS track to be loaded and a MIXXX version 2.6 or higher.
@@ -153,10 +155,10 @@ Available user settings:
 | 21         | Mode (**Shift**)   | Press this button to change the current function of the Performance Pads. A long press activates the **SHIFT** functions on other controls. |
 | 22         | Mode Leds          | These LEDs highlight the current pad mode. The modes cycle in the order HOT CUE->LOOPS->FX->SAMPLER->STEMS. The FX mode is activated when both the LOOPS and the SAMPLER LEDs are highlighted. |
 | 23         | Pads               | Performance Pads: These pads can be used to trigger Hotcues, Loops, Samples, Stems, and to apply effects. To change the function of the pads, press MODE. |
-| -          | **Hotcue Mode**    | In Hotcue Mode, a Pad sets a hotcue in the current position of the track. Shift + Pad clears the corresponding hotcue. |
-| -          | **Loops Mode**     | In Loops Mode, Pads 1, 2, 3 and 4 set 1, 2, 4 and 8 beat sized beatloops respectively. Shift + Pad clears the corresponding beatloop. |
-| -          | **FX Mode**        | In FX mode, Pad1 starts an Echo Effect, Pad2 starts a Flanger Effect, Pad3 starts a Reverb Effect and Pad4 starts a 1 beat sized beatroll. |
-| -          | **Sampler Mode**   | In Sampler Mode, each pad loads the currently selected track in the library into it's sampler. If it is already loaded, it starts playing the sample until the sample ends. Shift + Pad ejects the track from the corresponding sampler. |
+| -          | **Hotcue Mode**    | In Hotcue Mode, as on the DDJ-FLX4: an empty Pad sets a hotcue at the current position; on a playing deck a Pad jumps to its hotcue; on a stopped deck holding a Pad plays from the hotcue and releasing it returns to the hotcue and stops. Shift + Pad clears the corresponding hotcue. |
+| -          | **Loops Mode**     | Pads toggle their selected beatloop lengths (1, 2, 4, 8 beats by default). Additional selectable presets are described in the enhanced guide. |
+| -          | **FX Mode**        | Pads 1–3 momentarily enable Echo, Flanger, and Reverb; Pad 4 momentarily enables 1-beat Beat Roll. Release to stop the effect. |
+| -          | **Sampler Mode**   | Samples are loaded manually in Mixxx. Short Pad press retriggers the sample from the beginning and performs one-shot Beat Sync (tempo and phase) without Sync Lock. Holding Pad for 1 second stops the sample without unloading. Shift + Pad also stops the sample. Both decks' pads control Samplers 1–4; with the eight-slot option, right deck pads control Samplers 5–8. Shift + SYNC on either deck toggles continuous synchronization for all eight sampler slots. |
 | -          | **STEMS mode**     | In STEMS Mode, pads mute and unmute the components of the loaded STEMS track: Pad1 affects the Drums stem part, Pad2 affects the FX/Bass stem part, Pad3 affects the Synth stem part and Pad4 affects the Voice stem part. |
 
 ```{note}

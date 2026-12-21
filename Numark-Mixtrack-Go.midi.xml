@@ -14,7 +14,7 @@
         <value label="Coarse (better for manual beatmatching)">0.8</value>
         <value label="Very Coarse">1</value>
         <description>
-          Select the sharpness of the pitch bend.
+          How far one jog wheel step bends the tempo of a playing deck. Normal keeps the previous feel.
         </description>
       </option>
       <option variable="stripSearchSpeed" label="Seek Speed (top touch when deck is stopped)" type="integer" min="1" max="10" step="1" default="1">
@@ -22,9 +22,307 @@
           Select a seek speed for when the deck is not playing.
         </description>
       </option>
-      <option variable="vinylModeDefaultStateOn" label="Vinyl Mode Default State On" type="boolean" default="true">
+      <option variable="vinylModeDefaultStateOn" label="Enable Vinyl Mode" type="boolean" default="true">
         <description>
-          Check this box for the Vinyl Mode to be activated from the start.
+          Restore this setting when the controller is loaded.
+        </description>
+      </option>
+    </group>
+    <group label="Mixer Controls">
+      <option variable="autoPflAtCrossfaderEdges" label="Headphones follow the silent deck at crossfader ends" type="boolean" default="false">
+        <description>
+          At either end of the crossfader, headphone cue (PFL) switches to the deck that is not heard.
+        </description>
+      </option>
+      <option variable="autoPflBothInCenter" label="Headphones play both decks in the crossfader center" type="boolean" default="false">
+        <description>
+          When the crossfader enters the center zone below, headphone cue (PFL) turns on for both decks.
+          Inside the zone, PFL can still be changed by hand. The behavior at the ends does not change.
+        </description>
+      </option>
+      <row orientation="horizontal">
+        <option variable="autoPflCenterLeftPercent" label="Center zone from (%)" type="integer" min="0" max="100" step="1" default="40">
+          <description>Left edge of the center zone, in percent of the crossfader travel.</description>
+        </option>
+        <option variable="autoPflCenterRightPercent" label="to (%)" type="integer" min="0" max="100" step="1" default="60">
+          <description>Right edge of the center zone, in percent of the crossfader travel.</description>
+        </option>
+      </row>
+      <option variable="filterModeByDefault" label="Use FILTER mode for Filter/Low knob" type="boolean" default="true">
+        <description>
+          When enabled, the Filter/Low knob controls the channel filter; when disabled, it controls Low EQ.
+          The selected setting is restored when the controller is loaded.
+        </description>
+      </option>
+    </group>
+    <group label="Fade FX">
+      <option variable="fadeFxEnabled" label="Enable Fade FX" type="boolean" default="false">
+        <description>
+          Restore the selected Fade FX state when the controller is loaded.
+        </description>
+      </option>
+    </group>
+    <group label="Deck Protection">
+      <option variable="hardActiveDeckLock" label="Hard Active Deck Lock" type="boolean" default="false">
+        <description>
+          Protect playing decks from PLAY/Pause and CUE, and disable jog movement and scratching
+          on the active deck. Protection moves to the new active deck at the activation thresholds.
+          Hot Cues remain available.
+          Hold PLAY for 1 second to stop the protected deck.
+          The tempo fader is also ignored on the active playing deck. After a transition, the new
+          active deck returns to the original tempo of its track within 30 seconds.
+        </description>
+      </option>
+    </group>
+    <group label="Monitor Deck">
+      <option variable="monitorDeckDoubleTapRewind" label="Double-tap PLAY to stop and rewind monitor deck" type="boolean" default="false">
+        <description>
+          Double press PLAY within 300 ms on the monitor deck to stop playback and return to the
+          beginning of the track. The first press acts immediately. Works independently of Hard Active Deck Lock.
+        </description>
+      </option>
+    </group>
+    <group label="Playback">
+      <option variable="playingTrackColorHighlight" label="Use color to highlight the playing track" type="boolean" default="false">
+        <description>
+          Temporarily colors the currently audible main-deck track. Any leftover highlight color
+          on tracks loaded when this mapping starts is cleared automatically.
+          Warning: this writes to the track color in your library. The original color is lost if
+          the track is unloaded outside the controller while highlighted, or if Mixxx crashes.
+        </description>
+      </option>
+      <option variable="activeDeckLeftThreshold" label="Left deck activation threshold (%)" type="integer" min="0" max="100" step="1" default="40">
+        <description>
+          Activate the left deck when the crossfader moves below this percentage of its travel.
+        </description>
+      </option>
+      <option variable="activeDeckRightThreshold" label="Right deck activation threshold (%)" type="integer" min="0" max="100" step="1" default="60">
+        <description>
+          Activate the right deck when the crossfader moves above this percentage of its travel.
+          The active deck is retained between the left and right thresholds.
+        </description>
+      </option>
+      <option variable="autoPlayOnActiveDeckSwitch" label="Auto-play the incoming deck" type="boolean" default="false">
+        <description>
+          Automatically start a loaded, stopped deck when the crossfader moves toward it and passes
+          the start point below. It starts at full volume, because the crossfader fades it in.
+          With Vinyl Start/Stop enabled, it starts with the vinyl ramp.
+        </description>
+      </option>
+      <option variable="autoPlayStartPercent" label="Auto-play start point (%)" type="integer" min="5" max="95" step="1" default="60">
+        <description>
+          Percentage of the crossfader travel, counted from the deck being left, at which Auto-play
+          starts the incoming deck. Lower values start it earlier. For a start in tempo, keep it at or
+          above the Smart Sync start point.
+        </description>
+      </option>
+      <option variable="autoPlayFromFirstHotcue" label="Auto-play from Hot Cue 1" type="boolean" default="false">
+        <description>
+          Auto-play starts the incoming deck from Hot Cue 1. A track without Hot Cue 1 starts from
+          its current position. With Smart Sync, the beat phase is then aligned, which can move the
+          start by less than one beat.
+        </description>
+      </option>
+      <option variable="stopMonitorDeckOnActivation" label="Stop monitor deck at crossfader edge" type="boolean" default="false">
+        <description>
+          Keep the previous deck playing after the active deck changes at the configured threshold.
+          Stop the monitor deck after the crossfader reaches the corresponding physical edge (the last 3 of 127 steps)
+          and the delay below ends. The stopped deck returns to the original tempo of its track.
+          Moving the crossfader away from the edge before the delay ends cancels the stop.
+        </description>
+      </option>
+      <option variable="monitorStopDelaySeconds" label="Monitor deck stop delay (seconds)" type="integer" min="0" max="5" step="1" default="2">
+        <description>
+          Time between the crossfader reaching the edge and the monitor deck stopping.
+          0 stops it immediately; after a very fast crossfader movement, Smart Sync may then
+          be unable to align the beats, because Mixxx cannot align to a stopped deck.
+        </description>
+      </option>
+    </group>
+    <group label="Pad Mode Keys">
+      <option variable="padModeNeedsOppositeShift" label="Switch pad mode only while the other MODE (Shift) is held" type="boolean" default="false">
+        <description>
+          When enabled, hold MODE on one deck (it acts as Shift) and press MODE on the other deck to switch
+          that deck's pad mode. When disabled, a single MODE press switches the mode, as in the original
+          mapping; holding MODE as Shift then also switches it.
+        </description>
+      </option>
+      <option variable="resetPadModeOnDeckChange" label="Reset pads to Hot Cue on deck change and track load" type="boolean" default="false">
+        <description>
+          When the active deck changes, loops and FX pads are turned off on both decks and the new active deck
+          returns to Hot Cue mode. Loading a track also returns its deck to Hot Cue mode.
+        </description>
+      </option>
+      <option variable="stemsButtonsAsModeKeys" label="ACAPEL and INSTRU switch the pad mode" type="boolean" default="false">
+        <description>
+          When enabled, INSTRU selects the next pad mode and ACAPEL the previous one, each on its own deck:
+          Hot Cue, Loops, FX, Sampler, Stems. The stem mix functions of these buttons are then not available;
+          stems can still be muted with the pads in Stems mode. When disabled, the buttons control the stems.
+        </description>
+      </option>
+    </group>
+    <group label="Hot Cue">
+      <option variable="hotcueDoublePressOnStoppedDeck" label="Double press to set or move a Hot Cue on a stopped deck" type="boolean" default="false">
+        <description>
+          When enabled, a stopped deck needs a double press to set a Hot Cue, and a double press on an existing
+          Hot Cue moves it to the position before the first press. When disabled, a single press sets it.
+        </description>
+      </option>
+      <option variable="hotcueSeekOnly" label="Hot Cue press does not start playback" type="boolean" default="false">
+        <description>
+          When disabled, as on the DDJ-FLX4: on a playing deck a press jumps to the Hot Cue; on a stopped deck
+          holding the pad plays from the Hot Cue, and the release returns to it and stops.
+          When enabled, a press only seeks to the Hot Cue: a stopped deck stays stopped.
+        </description>
+      </option>
+      <option variable="hotcueDoublePressOnPlayingDeck" label="Double press to set a Hot Cue on a playing deck" type="boolean" default="false">
+        <description>
+          Protects against setting a Hot Cue by an accidental press. On a playing deck, an empty pad sets a Hot Cue
+          only by a double press, at the position of the first press (with Quantize, at the closest beat).
+          Pads that already have a Hot Cue work with a single press. Uses the Hot Cue double-press time below.
+        </description>
+      </option>
+      <option variable="shiftTapBeatJump" label="Shift tap jumps back in Hot Cue mode" type="boolean" default="false">
+        <description>
+          In Hot Cue mode, holding MODE as Shift and releasing it without pressing anything else jumps
+          the deck back by the number of bars below. Shift used with another control does not jump.
+        </description>
+      </option>
+      <option variable="shiftTapBeatJumpBars" label="Shift tap jump (bars)" type="enum">
+        <value label="8 bars (32 beats)">8</value>
+        <value label="16 bars (64 beats)" default="true">16</value>
+        <value label="32 bars (128 beats)">32</value>
+        <description>Bars to jump back on a Shift tap.</description>
+      </option>
+      <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
+        <description>
+          Holding the pad of an existing Hot Cue for the time below deletes it. The press itself still
+          jumps to the Hot Cue and plays, so holding no longer previews on a stopped deck.
+          Shift + pad always deletes immediately.
+        </description>
+      </option>
+      <option variable="hotcueDeleteHoldSeconds" label="Hot Cue delete hold time (seconds)" type="real" min="0.5" max="2" step="0.1" precision="1" default="1">
+        <description>
+          How long to hold the pad to delete a Hot Cue.
+        </description>
+      </option>
+      <option variable="hotcueDoublePressSeconds" label="Hot Cue double-press time (seconds)" type="real" min="0.2" max="1" step="0.1" precision="1" default="0.4">
+        <description>
+          While the track is playing, a single press on an empty pad sets a Hot Cue. While it is
+          stopped, this needs a double press; a double press on an existing Hot Cue moves it to the
+          position before the first press. This is the longest time between the two presses.
+        </description>
+      </option>
+    </group>
+    <group label="Loops">
+      <option variable="loopPadSizesPreset" label="Loop pad sizes in loops mode (beats)" type="enum">
+        <value label="1, 2, 4, 8" default="true">0</value>
+        <value label="1/2, 1, 2, 4">1</value>
+        <value label="1/4, 1/2, 1, 2">2</value>
+        <value label="4, 8, 16, 32">3</value>
+        <value label="1/4, 1/8, 1/16, 1/32 bar (4/4): 1, 1/2, 1/4, 1/8 beats">4</value>
+        <value label="1, 1/2, 1/8, 1/16 bar (4/4): 4, 2, 1/2, 1/4 beats">5</value>
+        <value label="1/2, 1/4, 1/8, 1/16 bar (4/4): 2, 1, 1/2, 1/4 beats">6</value>
+        <value label="1, 1/2, 1/4, 1/8 bar (4/4): 4, 2, 1, 1/2 beats">7</value>
+        <description>
+          Select the beat loop sizes that the 4 pads trigger in loops mode.
+          Pads 1 to 4 use the sizes in the order shown.
+        </description>
+      </option>
+    </group>
+    <group label="Play/Pause Fade">
+      <option variable="playFadeDurationSeconds" label="Play/Pause Fade Duration (seconds)" type="real" min="0" max="10" step="0.1" precision="1" default="0">
+        <description>
+          Shared fade-in and fade-out duration for Play/Pause on both decks.
+          Set 0 for immediate play and pause without fading.
+        </description>
+      </option>
+    </group>
+    <group label="Vinyl Start/Stop">
+      <option variable="vinylTransportEnabled" label="Enable Vinyl Start/Stop" type="boolean" default="false">
+        <description>
+          Use vinyl-style speed ramping instead of volume fading on Play/Pause.
+        </description>
+      </option>
+      <option variable="vinylTransportSeconds" label="Start/Stop Duration (seconds)" type="real" min="0" max="10" step="0.1" precision="1" default="1.5">
+        <description>
+          Shared acceleration and braking duration for both decks.
+          Set 0 for immediate start and stop.
+        </description>
+      </option>
+      <option variable="instantStartFromCue" label="Ignore Vinyl Start and Play/Pause fade when starting from a cue" type="boolean" default="false">
+        <description>
+          When the deck stands on the CUE point or a Hot Cue, PLAY and Auto-play start it at once and at
+          full volume. Auto-play from Hot Cue 1 starts at once too. Stopping still uses the fade or the
+          vinyl ramp. Hot Cue pads, CUE and Auto Next always start at once.
+        </description>
+      </option>
+    </group>
+    <group label="Load / Eject">
+      <option variable="allowEjectPlayingHiddenDeck" label="Allow Eject Playing Hidden Deck" type="boolean" default="false">
+        <description>
+          Hold LOAD for one second to stop and eject a playing track on the less
+          favored deck when the crossfader is at least 10% of the center-to-edge
+          distance toward the opposite deck. The center zone and favored playing
+          deck remain protected. The less favored deck may still be audible.
+          When disabled, only stopped decks can be ejected.
+        </description>
+      </option>
+    </group>
+    <group label="Smart Sync">
+      <option variable="syncButtonsSmart" label="SYNC buttons work as Smart Sync" type="boolean" default="false">
+        <description>
+          When disabled, SYNC works as on the DDJ-FLX4: press for Beat Sync, hold for one second to turn on
+          Sync Lock for this deck, press again to turn it off.
+          When enabled: press for Beat Sync, hold one SYNC for one second to toggle Sync Lock on both decks,
+          hold both SYNC buttons for one second to toggle Smart Sync, and with Smart Sync three quick presses
+          on the monitor deck reset its tempo.
+        </description>
+      </option>
+      <option variable="smartSyncEnabledByDefault" label="Enable Smart Sync at startup" type="boolean" default="false">
+        <description>
+          Enable Smart Sync automatically when the controller is initialized.
+          With "SYNC buttons work as Smart Sync", holding both SYNC buttons for one second also turns it on or off.
+        </description>
+      </option>
+      <option variable="smartSyncMaxPercent" label="Maximum tempo deviation (%)" type="integer" min="0" max="8" step="1" default="8">
+        <description>
+          Maximum BPM difference allowed for automatic synchronization.
+          Crossfader crossings are ignored when the difference exceeds this percentage.
+          Tempo and beat phase are matched when the crossfader leaves the active deck's side.
+          The synchronized deck returns to its previous tempo within 30 seconds after the transition ends.
+        </description>
+      </option>
+      <option variable="smartSyncStartPercent" label="Smart Sync start point (%)" type="integer" min="5" max="50" step="1" default="30">
+        <description>
+          Percentage of the crossfader travel, counted from the active deck's side, at which Smart Sync
+          matches the tempo and beat phase of the other deck. Lower values match it earlier.
+        </description>
+      </option>
+    </group>
+    <group label="Auto Next">
+      <option variable="autoNextLeftDeck" label="Enable Auto Next on Deck 1" type="boolean" default="false">
+        <description>
+          When the left deck naturally reaches the end, select the next library row
+          and load/play it after the configured delay. Deck 2 is unaffected.
+        </description>
+      </option>
+      <option variable="autoNextRightDeck" label="Enable Auto Next on Deck 2" type="boolean" default="false">
+        <description>
+          When the right deck naturally reaches the end, select the next library row
+          and load/play it on Deck 2 after the configured delay. Deck 1 is unaffected.
+        </description>
+      </option>
+      <option variable="autoNextDelaySeconds" label="Auto Next Delay (seconds)" type="integer" min="0" max="30" step="1" default="3">
+        <description>
+          Shared delay in seconds for Auto Next on either deck, from 0 to 30.
+          Set 0 to start without an intentional delay.
+        </description>
+      </option>
+      <option variable="autoNextFromFirstHotcue" label="Start Auto Next tracks from Hot Cue 1" type="boolean" default="false">
+        <description>
+          Auto Next starts the loaded track from Hot Cue 1. A track without Hot Cue 1 starts as usual.
+          Tracks loaded by hand are not affected.
         </description>
       </option>
     </group>
@@ -34,6 +332,53 @@
           Select the delay of the initial setting of LEDs. It should happen after the lightshow is finished.
         </description>
       </option>
+      <option variable="focusLibrarySidebarOnStart" label="Focus the library folder tree at startup" type="boolean" default="false">
+        <description>
+          After Mixxx starts, move the keyboard focus from the search field to the library folder tree.
+          The focus is not moved if you have already clicked another library widget.
+        </description>
+      </option>
+    </group>
+    <group label="Samplers">
+      <option variable="samplerPadsLoadAndEject" label="Empty sampler pad loads the selected track; Shift + pad unloads" type="boolean" default="false">
+        <description>
+          As in the original mapping: a pad of an empty slot loads the track selected in the library, and
+          Shift + pad unloads the sample. When disabled, an empty pad does nothing and Shift + pad stops the sample.
+        </description>
+      </option>
+      <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
+        <description>
+          When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of
+          both decks play the same slots 1 to 4, and the gain of slots 5 to 8 is not used. Slot values are in dB.
+          Mixxx shows them in one row when the Preferences window is wide enough.
+        </description>
+      </option>
+      <row orientation="horizontal">
+        <option variable="samplerPad1GainDb" label="Slot 1" type="integer" min="-11" max="6" step="1" default="-6">
+          <description>Gain of sampler slot 1 in dB. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad2GainDb" label="Slot 2" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 2 in dB. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad3GainDb" label="Slot 3" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 3 in dB. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad4GainDb" label="Slot 4" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 4 in dB. 0 is the normal level, -11 the quietest.</description>
+        </option>
+        <option variable="samplerPad5GainDb" label="Slot 5" type="integer" min="-11" max="6" step="1" default="-6">
+          <description>Gain of sampler slot 5 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+        <option variable="samplerPad6GainDb" label="Slot 6" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 6 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+        <option variable="samplerPad7GainDb" label="Slot 7" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 7 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+        <option variable="samplerPad8GainDb" label="Slot 8" type="integer" min="-11" max="6" step="1" default="-11">
+          <description>Gain of sampler slot 8 in dB. 0 is the normal level, -11 the quietest. Not used unless eight slots are enabled.</description>
+        </option>
+      </row>
     </group>
   </settings>
   <controller id="Numark">
@@ -84,7 +429,58 @@
           <script-binding/>
         </options>
       </control>
+      <control>
+        <group>[Master]</group>
+        <key>NumarkMixtrackGo.fadeFxShift.input</key>
+        <description>fadefx_shift</description>
+        <status>0x9F</status>
+        <midino>0x47</midino>
+        <options>
+          <script-binding/>
+        </options>
+      </control>
       <!-- Library -->
+      <control>
+        <group>[Channel1]</group>
+        <key>NumarkMixtrackGo.leftShift.input</key>
+        <description>left_mode_shift_long_press_on</description>
+        <status>0x90</status>
+        <midino>0x20</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel1]</group>
+        <key>NumarkMixtrackGo.leftShift.input</key>
+        <description>left_mode_shift_long_press_off</description>
+        <status>0x80</status>
+        <midino>0x20</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightShift.input</key>
+        <description>right_mode_shift_long_press_on</description>
+        <status>0x91</status>
+        <midino>0x20</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightShift.input</key>
+        <description>right_mode_shift_long_press_off</description>
+        <status>0x81</status>
+        <midino>0x20</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Library]</group>
+        <key>NumarkMixtrackGo.browseEncoder.input</key>
+        <description>browse_encoder_rotate_shift</description>
+        <status>0xBF</status>
+        <midino>0x01</midino>
+        <options><script-binding/></options>
+      </control>
+
       <control>
         <group>[Library]</group>
         <key>NumarkMixtrackGo.browseEncoder.input</key>
@@ -106,25 +502,32 @@
         </options>
       </control>
       <control>
-        <group>[Channel1]</group>
-        <key>LoadSelectedTrack</key>
-        <description>load</description>
+        <group>[Library]</group>
+        <key>NumarkMixtrackGo.browseEncoder.input</key>
+        <description>browse_encoder_push_shift_on</description>
         <status>0x9F</status>
-        <midino>0x02</midino>
-        <options>
-          <normal/>
-        </options>
+        <midino>0x06</midino>
+        <options><script-binding/></options>
       </control>
       <control>
-        <group>[Channel2]</group>
-        <key>LoadSelectedTrack</key>
-        <description>load</description>
-        <status>0x9F</status>
-        <midino>0x03</midino>
-        <options>
-          <normal/>
-        </options>
+        <group>[Library]</group>
+        <key>NumarkMixtrackGo.browseEncoder.input</key>
+        <description>browse_encoder_push_shift_off</description>
+        <status>0x8F</status>
+        <midino>0x06</midino>
+        <options><script-binding/></options>
       </control>
+      <control>
+        <group>[Library]</group>
+        <key>NumarkMixtrackGo.browseEncoder.input</key>
+        <description>browse_encoder_push_off</description>
+        <status>0x8F</status>
+        <midino>0x07</midino>
+        <options><script-binding/></options>
+      </control>
+
+      
+      
       <control>
         <group>[Master]</group>
         <key>NumarkMixtrackGo.filterLowSwitcher.input</key>
@@ -144,6 +547,38 @@
         <options>
           <script-binding/>
         </options>
+      </control>
+      <control>
+        <group>[Channel1]</group>
+        <key>NumarkMixtrackGo.leftDeck.loadButton.input</key>
+        <description>load_press</description>
+        <status>0x9F</status>
+        <midino>0x02</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel1]</group>
+        <key>NumarkMixtrackGo.leftDeck.loadButton.input</key>
+        <description>load_release</description>
+        <status>0x8F</status>
+        <midino>0x02</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightDeck.loadButton.input</key>
+        <description>load_press</description>
+        <status>0x9F</status>
+        <midino>0x03</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightDeck.loadButton.input</key>
+        <description>load_release</description>
+        <status>0x8F</status>
+        <midino>0x03</midino>
+        <options><script-binding/></options>
       </control>
       <!-- Mixer Area -->
       <control>
@@ -206,6 +641,28 @@
           <script-binding/>
         </options>
       </control>
+      
+      
+      <control>
+        <group>[Channel1]</group>
+        <key>NumarkMixtrackGo.leftDeck.jogShiftScrub.input</key>
+        <description>jog_turn_shift</description>
+        <status>0xB0</status>
+        <midino>0x2B</midino>
+        <options>
+          <script-binding/>
+        </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightDeck.jogShiftScrub.input</key>
+        <description>jog_turn_shift</description>
+        <status>0xB1</status>
+        <midino>0x2B</midino>
+        <options>
+          <script-binding/>
+        </options>
+      </control>
       <!-- Deck Area -->
       <control>
         <group>[Channel1]</group>
@@ -258,6 +715,15 @@
         </options>
       </control>
       <control>
+        <group>[Channel1]</group>
+        <key>NumarkMixtrackGo.leftDeck.mode.input</key>
+        <description>left_mode_shift_release</description>
+        <status>0x84</status>
+        <midino>0x00</midino>
+        <options><script-binding/></options>
+      </control>
+
+      <control>
         <group>[Channel2]</group>
         <key>NumarkMixtrackGo.rightDeck.mode.input</key>
         <description>mode</description>
@@ -266,6 +732,14 @@
         <options>
           <script-binding/>
         </options>
+      </control>
+      <control>
+        <group>[Channel2]</group>
+        <key>NumarkMixtrackGo.rightDeck.mode.input</key>
+        <description>right_mode_shift_release</description>
+        <status>0x85</status>
+        <midino>0x00</midino>
+        <options><script-binding/></options>
       </control>
       <!-- jog wheel -->
       <control>
@@ -368,89 +842,106 @@
           <script-binding/>
         </options>
       </control>
+      <!-- Shift + SYNC from either deck toggles sync for all four shared samplers -->
+      <control>
+        <group>[Master]</group>
+        <key>NumarkMixtrackGo.samplerSyncAll.input</key>
+        <description>sync_shift_left</description>
+        <status>0x90</status>
+        <midino>0x03</midino>
+        <options><script-binding/></options>
+      </control>
+      <control>
+        <group>[Master]</group>
+        <key>NumarkMixtrackGo.samplerSyncAll.input</key>
+        <description>sync_shift_right</description>
+        <status>0x91</status>
+        <midino>0x03</midino>
+        <options><script-binding/></options>
+      </control>
       <control>
         <group>[Channel1]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x90</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x80</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x91</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>sync_enabled</key>
+        <key>NumarkMixtrackGo.syncButtons.input</key>
         <description>sync</description>
         <status>0x81</status>
         <midino>0x02</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.leftDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x90</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.leftDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x80</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.rightDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x91</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>cue_default</key>
+        <key>NumarkMixtrackGo.rightDeck.guardedCue.input</key>
         <description>cue</description>
         <status>0x81</status>
         <midino>0x01</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>NumarkMixtrackGo.leftDeck.cueGoToAndPlayDoubleTapButton.input</key>
+        <key>NumarkMixtrackGo.leftDeck.returnToStartButton.input</key>
         <description>cue_shift</description>
         <status>0x90</status>
         <midino>0x05</midino>
@@ -460,7 +951,7 @@
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>NumarkMixtrackGo.rightDeck.cueGoToAndPlayDoubleTapButton.input</key>
+        <key>NumarkMixtrackGo.rightDeck.returnToStartButton.input</key>
         <description>cue_shift</description>
         <status>0x91</status>
         <midino>0x05</midino>
@@ -470,42 +961,42 @@
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>play</key>
+        <key>NumarkMixtrackGo.leftDeck.playFadeButton.input</key>
         <description>play</description>
         <status>0x90</status>
         <midino>0x00</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel1]</group>
-        <key>play</key>
+        <key>NumarkMixtrackGo.leftDeck.playFadeButton.input</key>
         <description>play</description>
         <status>0x80</status>
         <midino>0x00</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>play</key>
+        <key>NumarkMixtrackGo.rightDeck.playFadeButton.input</key>
         <description>play</description>
         <status>0x91</status>
         <midino>0x00</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>
         <group>[Channel2]</group>
-        <key>play</key>
+        <key>NumarkMixtrackGo.rightDeck.playFadeButton.input</key>
         <description>play</description>
         <status>0x81</status>
         <midino>0x00</midino>
         <options>
-          <normal/>
+          <script-binding/>
         </options>
       </control>
       <control>

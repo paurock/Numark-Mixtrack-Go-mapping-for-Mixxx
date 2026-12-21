@@ -1,6 +1,386 @@
 // eslint-disable-next-line no-var
 var NumarkMixtrackGo = {};
 
+/**
+ * @typedef {"[Channel1]" | "[Channel2]"} DeckGroup
+ * @typedef {0 | 1} DeckIndex Zero-based deck index: 0 is left, 1 is right.
+ * @typedef {0 | 1 | 2} Orientation Mixxx crossfader side: left, center, right.
+ * @typedef {"off" | "dim" | "bright"} LedLevel
+ * @typedef {[number, number]} MidiAddress MIDI status and control number.
+ */
+
+/** @type {DeckGroup[]} */
+const DECK_GROUPS = ["[Channel1]", "[Channel2]"];
+const MIDI_MAX = 127;
+
+const PadMode = Object.freeze({HOTCUE: 0, LOOPS: 1, FX: 2, SAMPLER: 3, STEMS: 4});
+const PAD_MODE_COUNT = Object.keys(PadMode).length;
+
+// ---------------------------------------------------------------------------
+// Mapping settings
+// ---------------------------------------------------------------------------
+
+/**
+ * Limit a number to a range.
+ * @param {number} value
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
+ */
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+/**
+ * The Learning Wizard can drop the settings from the XML. Mixxx then returns undefined.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+const isMissing = value => value === undefined || value === null || value === "";
+
+/**
+ * Create a boolean parser. Mixxx versions return booleans, numbers or strings.
+ * @param {boolean} fallback
+ * @returns {(value: unknown) => boolean}
+ */
+const booleanSetting = fallback => value =>
+    isMissing(value) ? fallback : value === true || value === 1 || value === "true" || value === "1";
+
+/**
+ * Create a number parser that limits the value to a range.
+ * @param {number} fallback
+ * @param {number} min
+ * @param {number} max
+ * @returns {(value: unknown) => number}
+ */
+const numberSetting = (fallback, min, max) => value => {
+    const number = isMissing(value) ? NaN : Number(value);
+    return Number.isFinite(number) ? clamp(number, min, max) : fallback;
+};
+
+// Fallbacks match the defaults in Numark-Mixtrack-Go.midi.xml.
+const SETTING_PARSERS = {
+    stripSearchSpeed: numberSetting(1, 1, 10),
+    pitchBendSharpness: numberSetting(0.6, 0.1, 1),
+    padModeNeedsOppositeShift: booleanSetting(false),
+    resetPadModeOnDeckChange: booleanSetting(false),
+    samplerPadsLoadAndEject: booleanSetting(false),
+    autoPflAtCrossfaderEdges: booleanSetting(false),
+    autoPflBothInCenter: booleanSetting(false),
+    autoPflCenterLeftPercent: numberSetting(40, 0, 100),
+    autoPflCenterRightPercent: numberSetting(60, 0, 100),
+    syncButtonsSmart: booleanSetting(false),
+    hotcueDoublePressOnStoppedDeck: booleanSetting(false),
+    vinylModeDefaultStateOn: booleanSetting(true),
+    filterModeByDefault: booleanSetting(true),
+    fadeFxEnabled: booleanSetting(false),
+    hardActiveDeckLock: booleanSetting(false),
+    monitorDeckDoubleTapRewind: booleanSetting(false),
+    playingTrackColorHighlight: booleanSetting(false),
+    activeDeckLeftThreshold: numberSetting(40, 0, 100),
+    activeDeckRightThreshold: numberSetting(60, 0, 100),
+    autoPlayOnActiveDeckSwitch: booleanSetting(false),
+    autoPlayStartPercent: numberSetting(60, 5, 95),
+    autoPlayFromFirstHotcue: booleanSetting(false),
+    stopMonitorDeckOnActivation: booleanSetting(false),
+    monitorStopDelaySeconds: numberSetting(2, 0, 5),
+    stemsButtonsAsModeKeys: booleanSetting(false),
+    hotcueSeekOnly: booleanSetting(false),
+    hotcueDoublePressOnPlayingDeck: booleanSetting(false),
+    shiftTapBeatJump: booleanSetting(false),
+    shiftTapBeatJumpBars: numberSetting(16, 8, 32),
+    hotcueHoldToDelete: booleanSetting(false),
+    hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
+    hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
+    loopPadSizesPreset: numberSetting(0, 0, 7),
+    playFadeDurationSeconds: numberSetting(0, 0, 10),
+    vinylTransportEnabled: booleanSetting(false),
+    vinylTransportSeconds: numberSetting(1.5, 0, 10),
+    instantStartFromCue: booleanSetting(false),
+    allowEjectPlayingHiddenDeck: booleanSetting(false),
+    smartSyncEnabledByDefault: booleanSetting(false),
+    smartSyncMaxPercent: numberSetting(8, 0, 8),
+    smartSyncStartPercent: numberSetting(30, 5, 50),
+    autoNextLeftDeck: booleanSetting(false),
+    autoNextRightDeck: booleanSetting(false),
+    autoNextDelaySeconds: numberSetting(3, 0, 30),
+    autoNextFromFirstHotcue: booleanSetting(false),
+    initialLEDSettingDelay: numberSetting(1, 1, 5),
+    focusLibrarySidebarOnStart: booleanSetting(false),
+    samplerEightSlots: booleanSetting(false),
+    samplerPad1GainDb: numberSetting(-6, -11, 6),
+    samplerPad2GainDb: numberSetting(-11, -11, 6),
+    samplerPad3GainDb: numberSetting(-11, -11, 6),
+    samplerPad4GainDb: numberSetting(-11, -11, 6),
+    samplerPad5GainDb: numberSetting(-6, -11, 6),
+    samplerPad6GainDb: numberSetting(-11, -11, 6),
+    samplerPad7GainDb: numberSetting(-11, -11, 6),
+    samplerPad8GainDb: numberSetting(-11, -11, 6),
+};
+
+/**
+ * Read and validate every mapping setting once.
+ * @param {(name: string) => unknown} read
+ * @returns {Readonly<{[K in keyof typeof SETTING_PARSERS]: ReturnType<(typeof SETTING_PARSERS)[K]>}>}
+ */
+function readSettings(read) {
+    const result = /** @type {any} */ ({});
+    Object.entries(SETTING_PARSERS).forEach(([name, parse]) => {
+        result[name] = parse(read(name));
+    });
+    if (result.autoPflCenterLeftPercent >= result.autoPflCenterRightPercent) {
+        result.autoPflCenterLeftPercent = 40;
+        result.autoPflCenterRightPercent = 60;
+    }
+    // Overlapping thresholds have no dead zone, so return to the defaults.
+    if (result.activeDeckLeftThreshold >= result.activeDeckRightThreshold) {
+        result.activeDeckLeftThreshold = 40;
+        result.activeDeckRightThreshold = 60;
+    }
+    return Object.freeze(result);
+}
+
+const settings = readSettings(name => engine.getSetting(name));
+
+// ---------------------------------------------------------------------------
+// Pure mapping rules: no engine access, no state
+// ---------------------------------------------------------------------------
+
+/**
+ * Convert a crossfader percentage (0 to 100) to the Mixxx range (-1 to 1).
+ * @param {number} percent
+ * @returns {number}
+ */
+const percentToPosition = percent => percent / 50 - 1;
+
+/**
+ * Crossfader position as heard: the sign is swapped when Mixxx reverses the crossfader.
+ * @param {number} position
+ * @param {boolean} reversed
+ * @returns {number}
+ */
+const toEffectivePosition = (position, reversed) => position * (reversed ? -1 : 1);
+
+/**
+ * Find the side that becomes active. Between the boundaries the current side is kept.
+ * @param {number} effective
+ * @param {number | null} currentSide
+ * @param {{left: number, right: number}} boundaries
+ * @returns {0 | 2 | null} The new side, or null when nothing changes.
+ */
+function nextActiveSide(effective, currentSide, boundaries) {
+    if (currentSide !== 0 && effective <= boundaries.left) return 0;
+    if (currentSide !== 2 && effective >= boundaries.right) return 2;
+    return null;
+}
+
+/**
+ * Find the side whose activation boundary was crossed by one movement.
+ * @param {number} before
+ * @param {number} after
+ * @param {{left: number, right: number}} boundaries
+ * @returns {0 | 2 | null}
+ */
+function crossedActivationSide(before, after, boundaries) {
+    if (before < boundaries.right && after >= boundaries.right) return 2;
+    if (before > boundaries.left && after <= boundaries.left) return 0;
+    return null;
+}
+
+// With hard lock, holding PLAY this long stops the active deck.
+const PLAY_HOLD_STOP_MS = 1000;
+
+// Presses of one SYNC button closer together than this count as one series.
+const SYNC_SERIES_MS = 500;
+const SYNC_RESET_PRESSES = 3;
+// Holding SYNC this long turns on Sync Lock.
+const SYNC_LOCK_HOLD_MS = 1000;
+// Auto Next gives up starting a track that has not loaded within this time.
+const AUTO_NEXT_LOAD_TIMEOUT_MS = 10000;
+// Mixxx loads the hotcues of a track just after it reports the track length.
+const HOTCUES_LOADED_MS = 150;
+// Align the phase again when a started deck has been running for a moment.
+const PHASE_CONFIRM_MS = 300;
+
+
+/**
+ * Check whether the crossfader has left the active deck's side.
+ * @param {number | null} orientation
+ * @param {number} effective
+ * @returns {boolean}
+ */
+const hasLeftSide = (orientation, effective) =>
+    (orientation === 0 && effective > smartSyncPosition) ||
+    (orientation === 2 && effective < -smartSyncPosition);
+
+/**
+ * Check whether two tempos are close enough for automatic synchronization.
+ * @param {number} reference
+ * @param {number} candidate
+ * @param {number} maxPercent
+ * @returns {boolean}
+ */
+const isTempoCompatible = (reference, candidate, maxPercent) =>
+    Number.isFinite(reference) && Number.isFinite(candidate) && reference > 0 && candidate > 0 &&
+    Math.abs(reference / candidate - 1) <= maxPercent / 100;
+
+/**
+ * Smooth progress curve with a slow start and end.
+ * @param {number} progress 0 to 1
+ * @returns {number}
+ */
+const smoothstep = progress => progress * progress * (3 - 2 * progress);
+
+/**
+ * Combine the two 7-bit tempo fader values. The controller's direction is inverted.
+ * @param {number} msb
+ * @param {number} lsb
+ * @returns {number}
+ */
+const tempoFaderRate = (msb, lsb) => (((msb << 7) | lsb) - 8192) / 8191 * -1;
+
+/**
+ * Only the vocals are audible. Order: drums, bass, synths, vocals.
+ * @param {boolean[]} muted
+ * @returns {boolean}
+ */
+const isAcapellaMix = ([drums, bass, synths, vocals]) => drums && bass && synths && !vocals;
+
+/**
+ * Only the vocals are muted. Order: drums, bass, synths, vocals.
+ * @param {boolean[]} muted
+ * @returns {boolean}
+ */
+const isInstrumentalMix = ([drums, bass, synths, vocals]) => !drums && !bass && !synths && vocals;
+
+/**
+ * Positions that a movement crosses toward each side, for a point measured in percent of the
+ * crossfader travel from the side of the deck being left.
+ * @param {number} percent
+ * @returns {{left: number, right: number}}
+ */
+const pointFromLeavingSide = percent => Object.freeze({
+    left: percentToPosition(100 - percent),
+    right: percentToPosition(percent),
+});
+
+// Smart Sync matches the tempo after the crossfader leaves this part of the active side.
+const smartSyncPosition = percentToPosition(settings.smartSyncStartPercent);
+// Auto-play starts the other deck when the crossfader passes this point.
+const autoPlayBoundaries = pointFromLeavingSide(settings.autoPlayStartPercent);
+
+/**
+ * Knob position of a Mixxx gain control (-12 to +12 dB, center 0 dB) for a gain in dB.
+ * @param {number} db
+ * @returns {number}
+ */
+const gainKnobPosition = db => clamp((db + 12) / 24, 0, 1);
+
+/**
+ * Gain set for a sampler slot.
+ * @param {number} sampler 1 to 8
+ * @returns {number} dB
+ */
+const samplerGainDb = sampler => settings[`samplerPad${sampler}GainDb`];
+
+/**
+ * Sampler slot of a pad. With eight slots, the right deck uses slots 5 to 8; otherwise both
+ * decks share slots 1 to 4.
+ * @param {number} deckIndex
+ * @param {number} pad 1 to 4
+ * @param {boolean} eightSlots
+ * @returns {number}
+ */
+const samplerSlot = (deckIndex, pad, eightSlots) => (eightSlots ? deckIndex * 4 : 0) + pad;
+
+const activationBoundaries = Object.freeze({
+    left: percentToPosition(settings.activeDeckLeftThreshold),
+    right: percentToPosition(settings.activeDeckRightThreshold),
+});
+
+/** @param {number} status MIDI status byte */
+const isNoteOn = status => (status & 0xF0) === 0x90;
+
+// ---------------------------------------------------------------------------
+// Engine helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Timer that can run only once at a time and knows whether it is running.
+ * @param {MixxxEngine} engine
+ */
+function createTimer(engine) {
+    let id = 0;
+    const stop = () => {
+        if (id) engine.stopTimer(id);
+        id = 0;
+    };
+    return {
+        stop,
+        isRunning: () => id !== 0,
+        /**
+         * @param {number} ms
+         * @param {() => void} callback
+         */
+        once: (ms, callback) => {
+            stop();
+            id = engine.beginTimer(ms, () => {
+                id = 0;
+                callback();
+            }, true);
+        },
+        /**
+         * @param {number} ms
+         * @param {() => void} callback
+         */
+        every: (ms, callback) => {
+            stop();
+            id = engine.beginTimer(ms, callback);
+        },
+    };
+}
+
+/**
+ * Trigger a control and reset it at once. script.triggerControl keeps the control at 1 for
+ * 200 ms, and Mixxx ignores another trigger during that time.
+ * @param {string} group
+ * @param {string} control
+ */
+const pulseControl = (group, control) => {
+    engine.setValue(group, control, 1);
+    engine.setValue(group, control, 0);
+};
+
+// ---------------------------------------------------------------------------
+// Engine queries
+// ---------------------------------------------------------------------------
+
+const isCrossfaderReversed = () => engine.getValue("[Mixer Profile]", "xFaderReverse") === 1;
+const effectiveCrossfader = () =>
+    toEffectivePosition(engine.getValue("[Master]", "crossfader"), isCrossfaderReversed());
+/**
+ * @param {number} side
+ * @returns {number} Deck index, or -1 when no deck is assigned to the side.
+ */
+const deckIndexForSide = side =>
+    DECK_GROUPS.findIndex(group => engine.getValue(group, "orientation") === side);
+/**
+ * The only definition of the active deck: the one selected by the activation thresholds.
+ * Before the crossfader first reaches a threshold, the side it leans to decides.
+ * @returns {number} Deck index, or -1 when no deck is assigned to the side.
+ */
+const activeDeckIndex = () => {
+    const active = NumarkMixtrackGo.crossFader.activePadDeck;
+    return active !== null ? active : deckIndexForSide(effectiveCrossfader() > 0 ? 2 : 0);
+};
+/**
+ * A deck without a crossfader side is always audible, so it is never a monitor deck.
+ * @param {DeckGroup} group
+ * @returns {boolean}
+ */
+const isMonitorDeck = group =>
+    engine.getValue(group, "orientation") !== 1 && DECK_GROUPS[activeDeckIndex()] !== group;
+/** @returns {any[]} Both decks; a deck is undefined until init() creates it. */
+const getDecks = () => [NumarkMixtrackGo.leftDeck, NumarkMixtrackGo.rightDeck];
+
 
 /**
  * Holds all the used midi signals sent by the controller.
@@ -22,6 +402,7 @@ NumarkMixtrackGo.controls = {
     "browse_encoder_rotate": [0xBF, 0x00],
     "browse_encoder_rotate_shift": [0xBF, 0x01], // currently free
     "browse_encoder_push_on": [0x9F, 0x07],
+    "browse_encoder_push_shift": [0x9F, 0x06],
     "load": [[0x9F, 0x02], [0x9F, 0x03]],
     "load_shift": [[0x9F, 0x48], [0x9F, 0x49]],
 
@@ -35,7 +416,7 @@ NumarkMixtrackGo.controls = {
     "rate_lsb": [[0xB0, 0x29], [0xB1, 0x29]],
     "rate_msb": [[0xB0, 0x09], [0xB1, 0x09]],
     "mode": [[0x94, 0x00], [0x91, 0x50]],
-    "mode_long_press": [[0x90, 0x20], [0x91, 0x20]], // not used atm
+    "mode_long_press": [[0x90, 0x20], [0x91, 0x20]],
 
     "jog_touch_press": [[0x90, 0x50], [0x91, 0x50]],
     "jog_touch_release": [[0x80, 0x50], [0x81, 0x50]],
@@ -68,26 +449,16 @@ NumarkMixtrackGo.controls = {
     "pad4_shift": [[0x94, 0x1F], [0x95, 0x1F]],
 };
 
+/** @type {Record<LedLevel, number>} */
+const LED_VALUES = {off: 0x00, dim: 0x01, bright: 0x7F};
+/** @type {MidiAddress} */
+const ALL_LEDS = [0x9E, 0x7F];
+
 /**
- * Holds all the led midi information and functions to operate leds.
+ * LED addresses: one pair for a shared LED, or the left and right deck's pairs.
+ * @type {Record<string, MidiAddress | MidiAddress[]>}
  */
-NumarkMixtrackGo.led = {
-
-    // [status, ctrl] are the pair of codes that identify the midi signals that need to be sent
-    // to the controller to set a led
-    // [[status, ctrl], [status, ctrl]] holds the left side's pair of codes on the first position and
-    // the right side's pair of codes on the second position.
-
-    // unused - there are others but didn't take notes
-    // [0xB0, 0x1F, 0x00] - value from 0 to 5 lights the mode lights and play cumulatively
-
-    // values
-    "off": 0x00,
-    "dim": 0x01,
-    "bright": 0x7F,
-
-    "all": [0x9E, 0x7F],
-
+const LED_ADDRESSES = {
     "mode_hotcue": [[0x94, 0x01], [0x95, 0x01]],
     "mode_loops": [[0x94, 0x02], [0x95, 0x02]],
     "mode_sampler": [[0x94, 0x03], [0x95, 0x03]],
@@ -116,504 +487,113 @@ NumarkMixtrackGo.led = {
     "pad3_shift": [[0x94, 0x1E], [0x95, 0x1E]],
     "pad4": [[0x94, 0x17], [0x95, 0x17]],
     "pad4_shift": [[0x94, 0x1F], [0x95, 0x1F]],
-
-    // maintaining some led states so the controller doesn't get spammed with useless messages
-    fadefxState: this.off,
-    fadefxShiftState: this.off,
-    pad1State: [this.off, this.off],
-    pad2State: [this.off, this.off],
-    pad3State: [this.off, this.off],
-    pad4State: [this.off, this.off],
-
-    // below are the functions that switch the leds.
-    setAllOff: function() {
-        midi.sendShortMsg(this.all[0], this.all[1], this.off);
-    },
-    setAllBright: function() {
-        midi.sendShortMsg(this.all[0], this.all[1], this.bright);
-    },
-
-    // There is probably some code for this but i didn' find it.
-    // Would need to be pressing the mode button while scanning for codes.
-    // This will do.
-    setAllShiftOff: function() {
-        for (let i = 0; i <= 1; i++) {
-            this.setPlayShiftOff(i);
-            this.setCueShiftOff(i);
-            this.setSyncShiftOff(i);
-            this.setLoadShiftOff(i);
-            this.setAllPadsShiftOff(i);
-            this.setPflShiftOff(i);
-        }
-        this.setFadefxShiftOff();
-    },
-
-    setModeHotcueOff: function(deckIndex) {
-        midi.sendShortMsg(this.mode_hotcue[deckIndex][0], this.mode_hotcue[deckIndex][1], this.off);
-    },
-    setModeHotcueDim: function(deckIndex) {
-        midi.sendShortMsg(this.mode_hotcue[deckIndex][0], this.mode_hotcue[deckIndex][1], this.dim);
-    },
-    setModeHotcueBright: function(deckIndex) {
-        midi.sendShortMsg(this.mode_hotcue[deckIndex][0], this.mode_hotcue[deckIndex][1], this.bright);
-    },
-
-    setModeLoopsOff: function(deckIndex) {
-        midi.sendShortMsg(this.mode_loops[deckIndex][0], this.mode_loops[deckIndex][1], this.off);
-    },
-    setModeLoopsDim: function(deckIndex) {
-        midi.sendShortMsg(this.mode_loops[deckIndex][0], this.mode_loops[deckIndex][1], this.dim);
-    },
-    setModeLoopsBright: function(deckIndex) {
-        midi.sendShortMsg(this.mode_loops[deckIndex][0], this.mode_loops[deckIndex][1], this.bright);
-    },
-
-    setModeSamplerOff: function(deckIndex) {
-        midi.sendShortMsg(this.mode_sampler[deckIndex][0], this.mode_sampler[deckIndex][1], this.off);
-    },
-    setModeSamplerDim: function(deckIndex) {
-        midi.sendShortMsg(this.mode_sampler[deckIndex][0], this.mode_sampler[deckIndex][1], this.dim);
-    },
-    setModeSamplerBright: function(deckIndex) {
-        midi.sendShortMsg(this.mode_sampler[deckIndex][0], this.mode_sampler[deckIndex][1], this.bright);
-    },
-
-    setModeStemsOff: function(deckIndex) {
-        midi.sendShortMsg(this.mode_stems[deckIndex][0], this.mode_stems[deckIndex][1], this.off);
-    },
-    setModeStemsDim: function(deckIndex) {
-        midi.sendShortMsg(this.mode_stems[deckIndex][0], this.mode_stems[deckIndex][1], this.dim);
-    },
-    setModeStemsBright: function(deckIndex) {
-        midi.sendShortMsg(this.mode_stems[deckIndex][0], this.mode_stems[deckIndex][1], this.bright);
-    },
-
-
-    setPlayOff: function(deckIndex) {
-        midi.sendShortMsg(this.play[deckIndex][0], this.play[deckIndex][1], this.off);
-    },
-    setPlayDim: function(deckIndex) {
-        midi.sendShortMsg(this.play[deckIndex][0], this.play[deckIndex][1], this.dim);
-    },
-    setPlayBright: function(deckIndex) {
-        midi.sendShortMsg(this.play[deckIndex][0], this.play[deckIndex][1], this.bright);
-    },
-
-    setPlayShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.play_shift[deckIndex][0], this.play_shift[deckIndex][1], this.off);
-    },
-    setPlayShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.play_shift[deckIndex][0], this.play_shift[deckIndex][1], this.dim);
-    },
-    setPlayShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.play_shift[deckIndex][0], this.play_shift[deckIndex][1], this.bright);
-    },
-
-
-    setCueOff: function(deckIndex) {
-        midi.sendShortMsg(this.cue[deckIndex][0], this.cue[deckIndex][1], this.off);
-    },
-    setCueDim: function(deckIndex) {
-        midi.sendShortMsg(this.cue[deckIndex][0], this.cue[deckIndex][1], this.dim);
-    },
-    setCueBright: function(deckIndex) {
-        midi.sendShortMsg(this.cue[deckIndex][0], this.cue[deckIndex][1], this.bright);
-    },
-
-    setCueShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.cue_shift[deckIndex][0], this.cue_shift[deckIndex][1], this.off);
-    },
-    setCueShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.cue_shift[deckIndex][0], this.cue_shift[deckIndex][1], this.dim);
-    },
-    setCueShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.cue_shift[deckIndex][0], this.cue_shift[deckIndex][1], this.bright);
-    },
-
-
-    setSyncOff: function(deckIndex) {
-        midi.sendShortMsg(this.sync[deckIndex][0], this.sync[deckIndex][1], this.off);
-    },
-    setSyncDim: function(deckIndex) {
-        midi.sendShortMsg(this.sync[deckIndex][0], this.sync[deckIndex][1], this.dim);
-    },
-    setSyncBright: function(deckIndex) {
-        midi.sendShortMsg(this.sync[deckIndex][0], this.sync[deckIndex][1], this.bright);
-    },
-
-    setSyncShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.sync_shift[deckIndex][0], this.sync_shift[deckIndex][1], this.off);
-    },
-    setSyncShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.sync_shift[deckIndex][0], this.sync_shift[deckIndex][1], this.dim);
-    },
-    setSyncShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.sync_shift[deckIndex][0], this.sync_shift[deckIndex][1], this.bright);
-    },
-
-
-    setAcapelOff: function(deckIndex) {
-        midi.sendShortMsg(this.acapel[deckIndex][0], this.acapel[deckIndex][1], this.off);
-    },
-    setAcapelDim: function(deckIndex) {
-        midi.sendShortMsg(this.acapel[deckIndex][0], this.acapel[deckIndex][1], this.dim);
-    },
-    setAcapelBright: function(deckIndex) {
-        midi.sendShortMsg(this.acapel[deckIndex][0], this.acapel[deckIndex][1], this.bright);
-    },
-
-    setInstruOff: function(deckIndex) {
-        midi.sendShortMsg(this.instru[deckIndex][0], this.instru[deckIndex][1], this.off);
-    },
-    setInstruDim: function(deckIndex) {
-        midi.sendShortMsg(this.instru[deckIndex][0], this.instru[deckIndex][1], this.dim);
-    },
-    setInstruBright: function(deckIndex) {
-        midi.sendShortMsg(this.instru[deckIndex][0], this.instru[deckIndex][1], this.bright);
-    },
-
-
-    setFadefxOff: function() {
-        if (this.fadefxState !== this.off) {
-            midi.sendShortMsg(this.fadefx[0], this.fadefx[1], this.off);
-            this.fadefxState = this.off;
-        }
-
-    },
-    setFadefxDim: function() {
-        if (this.fadefxState !== this.dim) {
-            midi.sendShortMsg(this.fadefx[0], this.fadefx[1], this.dim);
-            this.fadefxState = this.dim;
-        }
-    },
-    setFadefxBright: function() {
-        if (this.fadefxState !== this.bright) {
-            midi.sendShortMsg(this.fadefx[0], this.fadefx[1], this.bright);
-            this.fadefxState = this.bright;
-        }
-    },
-
-    setFadefxShiftOff: function() {
-        if (this.fadefxShiftState !== this.off) {
-            midi.sendShortMsg(this.fadefx_shift[0], this.fadefx_shift[1], this.off);
-            this.fadefxShiftState = this.off;
-        }
-
-    },
-    setFadefxShiftDim: function() {
-        if (this.fadefxShiftState !== this.dim) {
-            midi.sendShortMsg(this.fadefx_shift[0], this.fadefx_shift[1], this.dim);
-            this.fadefxShiftState = this.dim;
-        }
-
-    },
-    setFadefxShiftBright: function() {
-        if (this.fadefxShiftState !== this.bright) {
-            midi.sendShortMsg(this.fadefx_shift[0], this.fadefx_shift[1], this.bright);
-            this.fadefxShiftState = this.bright;
-        }
-    },
-
-
-    setLoadOff: function(deckIndex) {
-        midi.sendShortMsg(this.load[deckIndex][0], this.load[deckIndex][1], this.off);
-    },
-    setLoadDim: function(deckIndex) {
-        midi.sendShortMsg(this.load[deckIndex][0], this.load[deckIndex][1], this.dim);
-    },
-    setLoadBright: function(deckIndex) {
-        midi.sendShortMsg(this.load[deckIndex][0], this.load[deckIndex][1], this.bright);
-    },
-
-    setLoadShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.load_shift[deckIndex][0], this.load_shift[deckIndex][1], this.off);
-    },
-    setLoadShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.load_shift[deckIndex][0], this.load_shift[deckIndex][1], this.dim);
-    },
-    setLoadShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.load_shift[deckIndex][0], this.load_shift[deckIndex][1], this.bright);
-    },
-
-
-    setPflOff: function(deckIndex) {
-        midi.sendShortMsg(this.pfl[deckIndex][0], this.pfl[deckIndex][1], this.off);
-    },
-    setPflDim: function(deckIndex) {
-        midi.sendShortMsg(this.pfl[deckIndex][0], this.pfl[deckIndex][1], this.dim);
-    },
-    setPflBright: function(deckIndex) {
-        midi.sendShortMsg(this.pfl[deckIndex][0], this.pfl[deckIndex][1], this.bright);
-    },
-
-    setPflShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.pfl_shift[deckIndex][0], this.pfl_shift[deckIndex][1], this.off);
-    },
-    setPflShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.pfl_shift[deckIndex][0], this.pfl_shift[deckIndex][1], this.dim);
-    },
-    setPflShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.pfl_shift[deckIndex][0], this.pfl_shift[deckIndex][1], this.bright);
-    },
-
-
-    setAllPadsOff: function(deckIndex) {
-        for (let i = 1; i <= 4; i++) {
-            this.setPadOff(i, deckIndex);
-        }
-    },
-    setAllPadsDim: function(deckIndex) {
-        for (let i = 1; i <= 4; i++) {
-            this.setPadDim(i, deckIndex);
-        }
-    },
-    setAllPadsShiftOff: function(deckIndex) {
-        for (let i = 1; i <= 4; i++) {
-            this.setPadShiftOff(i, deckIndex);
-        }
-    },
-
-    setPadOff: function(padNumber, deckIndex) {
-        switch (padNumber) {
-        case 1:
-            this.setPad1Off(deckIndex);
-            break;
-        case 2:
-            this.setPad2Off(deckIndex);
-            break;
-        case 3:
-            this.setPad3Off(deckIndex);
-            break;
-        case 4:
-            this.setPad4Off(deckIndex);
-            break;
-        }
-    },
-
-    setPadDim: function(padNumber, deckIndex) {
-        switch (padNumber) {
-        case 1:
-            this.setPad1Dim(deckIndex);
-            break;
-        case 2:
-            this.setPad2Dim(deckIndex);
-            break;
-        case 3:
-            this.setPad3Dim(deckIndex);
-            break;
-        case 4:
-            this.setPad4Dim(deckIndex);
-            break;
-        }
-    },
-    setPadBright: function(padNumber, deckIndex) {
-        switch (padNumber) {
-        case 1:
-            this.setPad1Bright(deckIndex);
-            break;
-        case 2:
-            this.setPad2Bright(deckIndex);
-            break;
-        case 3:
-            this.setPad3Bright(deckIndex);
-            break;
-        case 4:
-            this.setPad4Bright(deckIndex);
-            break;
-        }
-    },
-
-    setPadShiftOff: function(padNumber, deckIndex) {
-        switch (padNumber) {
-        case 1:
-            this.setPad1ShiftOff(deckIndex);
-            break;
-        case 2:
-            this.setPad2ShiftOff(deckIndex);
-            break;
-        case 3:
-            this.setPad3ShiftOff(deckIndex);
-            break;
-        case 4:
-            this.setPad4ShiftOff(deckIndex);
-            break;
-        }
-    },
-
-
-    setPadShiftDim: function(padNumber, deckIndex) {
-        switch (padNumber) {
-        case 1:
-            this.setPad1ShiftDim(deckIndex);
-            break;
-        case 2:
-            this.setPad2ShiftDim(deckIndex);
-            break;
-        case 3:
-            this.setPad3ShiftDim(deckIndex);
-            break;
-        case 4:
-            this.setPad4ShiftDim(deckIndex);
-            break;
-        }
-    },
-    setPadShiftBright: function(padNumber, deckIndex) {
-        switch (padNumber) {
-        case 1:
-            this.setPad1ShiftBright(deckIndex);
-            break;
-        case 2:
-            this.setPad2ShiftBright(deckIndex);
-            break;
-        case 3:
-            this.setPad3ShiftBright(deckIndex);
-            break;
-        case 4:
-            this.setPad4ShiftBright(deckIndex);
-            break;
-        }
-    },
-
-
-    setPad1Off: function(deckIndex) {
-        if (this.pad1State[deckIndex] !== this.off) {
-            midi.sendShortMsg(this.pad1[deckIndex][0], this.pad1[deckIndex][1], this.off);
-            this.pad1State[deckIndex] = this.off;
-        }
-    },
-    setPad1Dim: function(deckIndex) {
-        if (this.pad1State[deckIndex] !== this.dim) {
-            midi.sendShortMsg(this.pad1[deckIndex][0], this.pad1[deckIndex][1], this.dim);
-            this.pad1State[deckIndex] = this.dim;
-        }
-    },
-
-    setPad1Bright: function(deckIndex) {
-        if (this.pad1State[deckIndex] !== this.bright) {
-            midi.sendShortMsg(this.pad1[deckIndex][0], this.pad1[deckIndex][1], this.bright);
-            this.pad1State[deckIndex] = this.bright;
-        }
-    },
-
-    setPad1ShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.pad1_shift[deckIndex][0], this.pad1_shift[deckIndex][1], this.off);
-    },
-    setPad1ShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.pad1_shift[deckIndex][0], this.pad1_shift[deckIndex][1], this.dim);
-    },
-    setPad1ShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.pad1_shift[deckIndex][0], this.pad1_shift[deckIndex][1], this.bright);
-    },
-
-
-    setPad2Off: function(deckIndex) {
-        if (this.pad2State[deckIndex] !== this.off) {
-            midi.sendShortMsg(this.pad2[deckIndex][0], this.pad2[deckIndex][1], this.off);
-            this.pad2State[deckIndex] = this.off;
-        }
-    },
-    setPad2Dim: function(deckIndex) {
-        if (this.pad2State[deckIndex] !== this.dim) {
-            midi.sendShortMsg(this.pad2[deckIndex][0], this.pad2[deckIndex][1], this.dim);
-            this.pad2State[deckIndex] = this.dim;
-        }
-    },
-    setPad2Bright: function(deckIndex) {
-        if (this.pad2State[deckIndex] !== this.bright) {
-            midi.sendShortMsg(this.pad2[deckIndex][0], this.pad2[deckIndex][1], this.bright);
-            this.pad2State[deckIndex] = this.bright;
-        }
-
-    },
-
-    setPad2ShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.pad2_shift[deckIndex][0], this.pad2_shift[deckIndex][1], this.off);
-    },
-    setPad2ShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.pad2_shift[deckIndex][0], this.pad2_shift[deckIndex][1], this.dim);
-    },
-    setPad2ShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.pad2_shift[deckIndex][0], this.pad2_shift[deckIndex][1], this.bright);
-    },
-
-    setPad3Off: function(deckIndex) {
-        if (this.pad3State[deckIndex] !== this.off) {
-            midi.sendShortMsg(this.pad3[deckIndex][0], this.pad3[deckIndex][1], this.off);
-            this.pad3State[deckIndex] = this.off;
-        }
-    },
-    setPad3Dim: function(deckIndex) {
-        if (this.pad3State[deckIndex] !== this.dim) {
-            midi.sendShortMsg(this.pad3[deckIndex][0], this.pad3[deckIndex][1], this.dim);
-            this.pad3State[deckIndex] = this.dim;
-        }
-    },
-    setPad3Bright: function(deckIndex) {
-        if (this.pad3State[deckIndex] !== this.bright) {
-            midi.sendShortMsg(this.pad3[deckIndex][0], this.pad3[deckIndex][1], this.bright);
-            this.pad3State[deckIndex] = this.bright;
-        }
-    },
-
-    setPad3ShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.pad3_shift[deckIndex][0], this.pad3_shift[deckIndex][1], this.off);
-    },
-    setPad3ShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.pad3_shift[deckIndex][0], this.pad3_shift[deckIndex][1], this.dim);
-    },
-    setPad3ShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.pad3_shift[deckIndex][0], this.pad3_shift[deckIndex][1], this.bright);
-    },
-
-
-    setPad4Off: function(deckIndex) {
-        if (this.pad4State[deckIndex] !== this.off) {
-            midi.sendShortMsg(this.pad4[deckIndex][0], this.pad4[deckIndex][1], this.off);
-            this.pad4State[deckIndex] = this.off;
-        }
-    },
-    setPad4Dim: function(deckIndex) {
-        if (this.pad4State[deckIndex] !== this.dim) {
-            midi.sendShortMsg(this.pad4[deckIndex][0], this.pad4[deckIndex][1], this.dim);
-            this.pad4State[deckIndex] = this.dim;
-        }
-    },
-    setPad4Bright: function(deckIndex) {
-        if (this.pad4State[deckIndex] !== this.bright) {
-            midi.sendShortMsg(this.pad4[deckIndex][0], this.pad4[deckIndex][1], this.bright);
-            this.pad4State[deckIndex] = this.bright;
-        }
-    },
-
-    setPad4ShiftOff: function(deckIndex) {
-        midi.sendShortMsg(this.pad4_shift[deckIndex][0], this.pad4_shift[deckIndex][1], this.off);
-    },
-    setPad4ShiftDim: function(deckIndex) {
-        midi.sendShortMsg(this.pad4_shift[deckIndex][0], this.pad4_shift[deckIndex][1], this.dim);
-    },
-    setPad4ShiftBright: function(deckIndex) {
-        midi.sendShortMsg(this.pad4_shift[deckIndex][0], this.pad4_shift[deckIndex][1], this.bright);
-    },
 };
 
-// Effect indexes
-// if mixxx devs change the order of the effects, these indexes needs to be updated.
-// if they ever implement methods to set effects by name or some id, a more robust solution should be implemented.
-const reverbEffectIndex = 2;
-const flangerEffectIndex = 12;
-const echoEffectIndex = 14;
+// These LEDs are refreshed often, so unchanged states are not sent again.
+const CACHED_LEDS = ["fadefx", "fadefx_shift", "pad1", "pad2", "pad3", "pad4"];
+// There is probably a single message that turns off the Shift layer, but it is unknown.
+const DECK_SHIFT_LEDS = ["play_shift", "cue_shift", "sync_shift", "load_shift",
+    "pad1_shift", "pad2_shift", "pad3_shift", "pad4_shift", "pfl_shift"];
+const PAD_NUMBERS = [1, 2, 3, 4];
+
+/**
+ * Create the only object that writes controller LEDs.
+ * @param {(status: number, control: number, value: number) => void} send
+ */
+function createLeds(send) {
+    /** @type {Record<string, LedLevel>} */
+    const sent = {};
+    return {
+        /**
+         * @param {string} name Key of LED_ADDRESSES.
+         * @param {LedLevel} level
+         * @param {number} [deckIndex] Not used by shared LEDs.
+         */
+        set: function(name, level, deckIndex = 0) {
+            const address = LED_ADDRESSES[name];
+            const [status, control] = /** @type {MidiAddress} */ (
+                Array.isArray(address[0]) ? address[deckIndex] : address);
+            if (CACHED_LEDS.includes(name)) {
+                const key = `${name}:${deckIndex}`;
+                if (sent[key] === level) return;
+                sent[key] = level;
+            }
+            send(status, control, LED_VALUES[level]);
+        },
+        /**
+         * @param {number} padNumber 1 to 4
+         * @param {LedLevel} level
+         * @param {number} deckIndex
+         */
+        setPad: function(padNumber, level, deckIndex) {
+            this.set(`pad${padNumber}`, level, deckIndex);
+        },
+        /**
+         * @param {number} padNumber 1 to 4
+         * @param {LedLevel} level
+         * @param {number} deckIndex
+         */
+        setPadShift: function(padNumber, level, deckIndex) {
+            this.set(`pad${padNumber}_shift`, level, deckIndex);
+        },
+        /**
+         * @param {LedLevel} level
+         * @param {number} deckIndex
+         */
+        setAllPads: function(level, deckIndex) {
+            PAD_NUMBERS.forEach(pad => this.setPad(pad, level, deckIndex));
+        },
+        /**
+         * @param {LedLevel} level
+         * @param {number} deckIndex
+         */
+        setAllPadsShift: function(level, deckIndex) {
+            PAD_NUMBERS.forEach(pad => this.setPadShift(pad, level, deckIndex));
+        },
+        setAllOff: function() {
+            send(ALL_LEDS[0], ALL_LEDS[1], LED_VALUES.off);
+        },
+        setAllShiftOff: function() {
+            [0, 1].forEach(deckIndex =>
+                DECK_SHIFT_LEDS.forEach(name => this.set(name, "off", deckIndex)));
+            this.set("fadefx_shift", "off");
+        },
+    };
+}
+
+NumarkMixtrackGo.led = createLeds((status, control, value) => midi.sendShortMsg(status, control, value));
+
+// Effects for FX pads 1 to 3: position in Mixxx's effect list, meta knob and mix.
+// If Mixxx changes the order of the effects, these indexes need to be updated. A more
+// robust solution needs a Mixxx method that selects effects by name or ID.
+const FX_PAD_PRESETS = [
+    {effectIndex: 14, meta: 0.5, mix: 0.5}, // Echo
+    {effectIndex: 12, meta: 1.0, mix: 0.75}, // Flanger
+    {effectIndex: 2, meta: 0.7, mix: 0.5}, // Reverb
+];
+const STEM_NUMBERS = [1, 2, 3, 4];
 
 const beatloopRollControl = "beatlooproll_1_activate";
-const beatloopPadSizes = [1, 2, 4, 8];
+// Beat loop sizes of pads 1 to 4 in loops mode, in the order shown in the controller settings (index 0 = original sizes)
+const beatloopPadSizePresets = [
+    [1, 2, 4, 8],
+    [0.5, 1, 2, 4],
+    [0.25, 0.5, 1, 2],
+    [4, 8, 16, 32],
+    [1, 0.5, 0.25, 0.125], // 1/4, 1/8, 1/16, 1/32 bar in 4/4
+    [4, 2, 0.5, 0.25], // 1, 1/2, 1/8, 1/16 bar in 4/4
+    [2, 1, 0.5, 0.25], // 1/2, 1/4, 1/8, 1/16 bar in 4/4
+    [4, 2, 1, 0.5], // 1, 1/2, 1/4, 1/8 bar in 4/4
+];
+const beatloopPadSizes = beatloopPadSizePresets[settings.loopPadSizesPreset] || beatloopPadSizePresets[0];
 
-// Fade FX state
-let isFadeFxOn = false;
+// Shift + platter fast scrub: how many seconds of the track each jog tick moves
+const fastScrubSecondsPerTick = 0.75;
 
-// only used for it's length
-const padModes = ["hotcue", "loops", "fx", "sampler", "stems"];
-
+// Runtime state: the buttons can change both values after startup.
+let isFadeFxOn = settings.fadeFxEnabled;
 // 0 for filter, 1 for low
-let filterLowSwitch = 1;
+let filterLowSwitch = settings.filterModeByDefault ? 0 : 1;
 
 // to disable the lights demo, from npredella@mixxxforums
 const IdentityRequestSysex = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7];
@@ -622,14 +602,179 @@ const IdentityRequestSysex = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7];
 // https://github.com/mixxxdj/mixxx/wiki/Serato%20sysex
 const ControllerStatusSysex = [0xF0, 0x00, 0x20, 0x7F, 0x03, 0x01, 0xF7];
 
-//settings
-const pitchBendSharpnessSetting = engine.getSetting("pitchBendSharpness");
-const stripSearchSpeedSetting = engine.getSetting("stripSearchSpeed");
-const isVinylModeInitiallyActivated = engine.getSetting("vinylModeDefaultStateOn");
-const initialLEDSettingDelay = engine.getSetting("initialLEDSettingDelay");
+// Keep the Fade FX indicator steady in both normal and Shift layers.
+function refreshFadeFxLed() {
+    const level = isFadeFxOn ? "bright" : "dim";
+    NumarkMixtrackGo.led.set("fadefx", level);
+    NumarkMixtrackGo.led.set("fadefx_shift", level);
+}
 
-// Fade fx blinking
-const fadeFxIndicatorControl = "indicator_500ms";
+/**
+ * Temporarily color the audible track in the library.
+ * @param {MixxxEngine} engine
+ * @param {boolean} enabled
+ * @param {() => number} now
+ */
+function createMainTrackHighlight(engine, enabled = true, now = Date.now) {
+    const groups = DECK_GROUPS;
+    const mainColor = 0x800020;
+    const get = (group, control) => engine.getValue(group, control);
+    const key = group => get(group, "track_loaded") === 1
+        ? [get(group, "track_samples"), get(group, "track_samplerate"), get(group, "duration")].join(":")
+        : null;
+    const audible = group => key(group) !== null &&
+        get(group, "play") === 1 && get(group, "mute") === 0 &&
+        get(group, "volume") > 0;
+    const validColor = color => Number.isInteger(color) && color >= -1 && color <= 0xFFFFFF;
+    const set = (group, color) => engine.setValue(group, "track_color", color);
+    const timer = createTimer(engine);
+    return {
+        marks: new Map(),
+        blockedUntil: {},
+        start: function() {
+            if (timer.isRunning()) return;
+            // Clear a highlight left behind by an interrupted previous session.
+            // The highlight color is reserved by this mapping.
+            groups.forEach(group => {
+                if (key(group) !== null && get(group, "track_color") === mainColor) {
+                    set(group, -1);
+                }
+            });
+            if (!enabled) return;
+            timer.every(250, () => this.tick());
+            this.tick();
+        },
+        restore: function(track) {
+            const mark = this.marks.get(track);
+            if (!mark) return;
+            this.marks.delete(track);
+            const group = groups.find(g => key(g) === track && get(g, "track_color") === mark.applied);
+            // Never restore a color onto a replacement track or overwrite a manual edit.
+            if (group && mark.original !== mark.applied) set(group, mark.original);
+        },
+        beforeReplace: function(group) {
+            const track = key(group);
+            if (!groups.some(g => g !== group && key(g) === track)) this.restore(track);
+            this.blockedUntil[group] = now() + 1500;
+        },
+        unloaded: function(group) {
+            // A shared track may still be accessible through the opposite deck.
+            for (const track of this.marks.keys()) {
+                if (!groups.some(g => g !== group && key(g) === track)) {
+                    if (key(group) !== track) this.marks.delete(track);
+                }
+            }
+        },
+        tick: function() {
+            const position = effectiveCrossfader();
+            const loaded = groups.filter(g => key(g) !== null && now() >= (this.blockedUntil[g] || 0));
+            const candidates = loaded.filter(group => {
+                if (!audible(group)) return false;
+                const side = get(group, "orientation");
+                return !(side === 0 && position >= 1 || side === 2 && position <= -1);
+            });
+            const active = groups[activeDeckIndex()];
+            const main = candidates.find(group => group === active) || candidates[0];
+            const desired = new Map();
+            // Only the track playing in MAIN receives a temporary color.
+            // A cloned track still has just one color in the library.
+            if (main) desired.set(key(main), {group: main, color: mainColor});
+            for (const track of this.marks.keys()) {
+                if (!desired.has(track)) this.restore(track);
+            }
+            for (const [track, target] of desired) {
+                const current = get(target.group, "track_color");
+                if (!validColor(current)) continue;
+                const mark = this.marks.get(track);
+                if (mark && mark.applied === target.color) continue;
+                // Preserve the original color for restoration after playback.
+                // An unmarked track that already has the highlight color kept it after being
+                // unloaded while highlighted. Its real color is unknown, so clear it afterwards.
+                const original = mark && current === mark.applied ? mark.original
+                    : current === mainColor ? -1 : current;
+                this.marks.set(track, {original, applied: target.color});
+                if (current !== target.color) set(target.group, target.color);
+            }
+        },
+        stop: function() {
+            timer.stop();
+            for (const track of this.marks.keys()) this.restore(track);
+            this.blockedUntil = {};
+        }
+    };
+}
+
+NumarkMixtrackGo.mainTrackHighlight = createMainTrackHighlight(engine, settings.playingTrackColorHighlight);
+
+/**
+ * Ramp the playback speed on Play/Pause like a turntable motor.
+ * @param {MixxxEngine} engine
+ * @param {DeckGroup} group
+ * @param {number} durationMs
+ * @param {() => void} onStarted Called when the deck has reached its normal speed.
+ * @param {() => number} now
+ */
+function createVinylTransport(engine, group, durationMs, onStarted, now = Date.now) {
+    const get = control => engine.getValue(group, control);
+    const set = (control, value) => engine.setValue(group, control, value);
+    const normalRate = () => {
+        const ratio = get("rate_ratio");
+        return (Number.isFinite(ratio) && ratio > 0 ? ratio : 1) *
+            (get("reverse") === 1 ? -1 : 1);
+    };
+    const timer = createTimer(engine);
+    return {
+        /** @type {"in" | "out" | null} */
+        direction: null,
+        speed: 0,
+        cancel: function(stop = false) {
+            if (!this.direction) return;
+            timer.stop();
+            this.direction = null;
+            if (stop) set("play", 0);
+            set("scratch2_enable", 0);
+            set("scratch2", 0);
+        },
+        toggle: function() {
+            if (get("track_loaded") !== 1) {
+                this.cancel();
+                return;
+            }
+            // Do not take over a platter being manually scratched.
+            if (!this.direction && get("scratch2_enable") === 1) return;
+            const playing = get("play") === 1;
+            const starting = this.direction ? this.direction === "out" : !playing;
+            const from = this.direction ? this.speed : (playing ? normalRate() : 0);
+            timer.stop();
+            this.direction = starting ? "in" : "out";
+            this.speed = from;
+            if (durationMs === 0) {
+                set("play", starting ? 1 : 0);
+                this.cancel();
+                return;
+            }
+            set("scratch2", from);
+            set("scratch2_enable", 1);
+            if (starting && !playing) set("play", 1);
+            const started = now();
+            timer.every(10, () => {
+                if (get("track_loaded") !== 1 || get("play") !== 1 ||
+                    get("scratch2_enable") !== 1) {
+                    this.cancel();
+                    return;
+                }
+                const progress = clamp((now() - started) / durationMs, 0, 1);
+                const target = starting ? normalRate() : 0;
+                this.speed = from + (target - from) * progress;
+                set("scratch2", this.speed);
+                if (progress === 1) {
+                    this.cancel(!starting);
+                    if (starting) onStarted();
+                }
+            });
+        }
+    };
+}
 
 /**
  * Required function.
@@ -640,9 +785,25 @@ NumarkMixtrackGo.init = function() {
     // to disable the lights demo, from npredella@mixxxforums
     midi.sendSysexMsg(IdentityRequestSysex, IdentityRequestSysex.length);
 
-    this.deck = new components.ComponentContainer();
-    NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0, 1);
-    NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1, 2);
+    NumarkMixtrackGo.leftDeck = new NumarkMixtrackGo.Deck(0);
+    NumarkMixtrackGo.rightDeck = new NumarkMixtrackGo.Deck(1);
+    countInputs(NumarkMixtrackGo, [NumarkMixtrackGo.leftShift, NumarkMixtrackGo.rightShift]);
+    NumarkMixtrackGo.crossFader.activePadDeck = null;
+    NumarkMixtrackGo.crossFader.updateActivePadDeck(engine.getValue("[Master]", "crossfader"));
+    // Set the sampler gain that the Mixxx skins show, and leave the hidden volume at full.
+    // The gain is set again whenever a sample is loaded into the slot.
+    for (let i = 1; i <= 8; i++) {
+        const group = `[Sampler${i}]`;
+        const applyGain = () => engine.setParameter(group, "pregain", gainKnobPosition(samplerGainDb(i)));
+        engine.setValue(group, "volume", 1);
+        applyGain();
+        engine.makeConnection(group, "track_loaded", loaded => { if (loaded === 1) applyGain(); });
+    }
+    NumarkMixtrackGo.autoNext.init();
+    if (settings.focusLibrarySidebarOnStart) focusLibrarySidebarOnStart();
+    NumarkMixtrackGo.mainTrackHighlight.start();
+    // Smart Sync startup state is configurable; the two-SYNC hold still toggles it.
+    if (settings.smartSyncEnabledByDefault && !NumarkMixtrackGo.smartSync.enabled) NumarkMixtrackGo.smartSync.toggle();
 
     // https://github.com/mixxxdj/mixxx/wiki/Serato%20sysex
     midi.sendSysexMsg(ControllerStatusSysex, ControllerStatusSysex.length);
@@ -652,153 +813,1065 @@ NumarkMixtrackGo.init = function() {
     // I very rarely see this and i can't currently find a way to consistently
     // reproduce it.
     // As far as i know, there is no way to listen for the end of that event so
-    // we go for a lazy start of the led setting routine  with a generous 2000ms delay.
+    // we go for a lazy start of the led setting routine  with a configurable delay.
     // A user setting is added for further tuning in the odd chance this
     // is happening with device unit specific variation or an unforeseen use case.
-    engine.beginTimer(initialLEDSettingDelay * 1000, () => {
+    engine.beginTimer(settings.initialLEDSettingDelay * 1000, () => {
         NumarkMixtrackGo.leftDeck.setDeckStartLeds();
         NumarkMixtrackGo.rightDeck.setDeckStartLeds();
-        // The FadeFX LED is a special case as it is the only LED that isn't deck specific.
-        engine.makeConnection("[App]", fadeFxIndicatorControl, function() {
-            if (isFadeFxOn) {
-                if (engine.getValue("[App]", fadeFxIndicatorControl) === 0) {
-                    NumarkMixtrackGo.led.setFadefxDim();
-                    NumarkMixtrackGo.led.setFadefxShiftDim();
-                } else {
-                    NumarkMixtrackGo.led.setFadefxBright();
-                    NumarkMixtrackGo.led.setFadefxShiftBright();
-                }
-            } else {
-                NumarkMixtrackGo.led.setFadefxDim();
-                NumarkMixtrackGo.led.setFadefxShiftDim();
-            }
-        });
+        refreshFadeFxLed();
     }, true);
 
-    // softTakeovers for the Filter/Low knob switching
-    engine.softTakeover("[QuickEffectRack1_[Channel1]]", "super1", true);
-    engine.softTakeover("[QuickEffectRack1_[Channel2]]", "super1", true);
-    engine.softTakeover("[EqualizerRack1_[Channel1]_Effect1]", "parameter1", true);
-    engine.softTakeover("[EqualizerRack1_[Channel2]_Effect1]", "parameter1", true);
+    // Fade FX and the manual Filter knobs share super1; keep it writable without pickup.
+    // LOW retains its original soft takeover behavior.
+    fadeFxGroups.forEach(group => engine.softTakeover(group, "super1", false));
+    lowEqGroups.forEach(group => engine.softTakeover(group, "parameter1", true));
+};
+
+// Optional fallback player: starts the next library track on a deck after
+// a configurable silence following the natural end of a track.
+// Auto Next follows the highlighted library row, not the currently loaded song.
+// Both decks share the library selection, but have independent end-of-track timers.
+NumarkMixtrackGo.autoNext = {
+    decks: {},
+
+    makeDeck: function(deckNumber, delayMs) {
+        return {
+            group: "[Channel" + deckNumber + "]",
+            deckNumber: deckNumber,
+            delayMs: delayMs,
+            pollMs: 200,
+            endToleranceSeconds: 1.5,
+            monitorTimer: createTimer(engine),
+            pendingTimer: createTimer(engine),
+            // Runs while a track loaded by Auto Next waits to be started.
+            startTimer: createTimer(engine),
+            inhibitManualStop: false,
+            wasPlaying: false,
+            nearEndWhilePlaying: false,
+            pendingDuration: 0,
+
+            cancelPending: function() {
+                this.pendingTimer.stop();
+                this.startTimer.stop();
+            },
+
+            // A deliberate stop near the end of a track must not start the next one.
+            suppress: function() {
+                this.cancelPending();
+                this.inhibitManualStop = true;
+                this.wasPlaying = false;
+                this.nearEndWhilePlaying = false;
+            },
+
+            init: function() {
+                this.monitorTimer.every(this.pollMs, () => this.check());
+                // track_loaded does not change when a loaded track is replaced. track_samples
+                // is always reset first and set again when the new track is ready.
+                engine.makeConnection(this.group, "track_samples", samples => {
+                    if (samples > 0 && this.startTimer.isRunning()) {
+                        this.startTimer.once(HOTCUES_LOADED_MS, () => this.startLoadedTrack());
+                    }
+                });
+            },
+
+            shutdown: function() {
+                this.cancelPending();
+                this.monitorTimer.stop();
+            },
+
+            isOtherDeckPlaying: function() {
+                const otherGroup = DECK_GROUPS[2 - this.deckNumber];
+                return engine.getValue(otherGroup, "track_loaded") === 1 &&
+                    engine.getValue(otherGroup, "play") === 1;
+            },
+
+            startLoadedTrack: function() {
+                if (engine.getValue(this.group, "track_loaded") !== 1 ||
+                    engine.getValue(this.group, "play") !== 0 || this.isOtherDeckPlaying()) return;
+                if (engine.getValue(this.group, "hotcue_1_status") !== 0) {
+                    pulseControl(this.group, "hotcue_1_gotoandplay");
+                } else {
+                    engine.setValue(this.group, "play", 1);
+                }
+            },
+
+            loadNext: function() {
+                script.triggerControl("[Playlist]", "SelectNextTrack");
+                NumarkMixtrackGo.mainTrackHighlight.beforeReplace(this.group);
+                if (settings.autoNextFromFirstHotcue) {
+                    this.startTimer.once(AUTO_NEXT_LOAD_TIMEOUT_MS, () => {
+                        console.log("Mixtrack Go Auto Next: deck " + this.deckNumber + " track did not load");
+                    });
+                    script.triggerControl(this.group, "LoadSelectedTrack");
+                } else {
+                    script.triggerControl(this.group, "LoadSelectedTrackAndPlay");
+                }
+            },
+
+            schedule: function(duration) {
+                if (this.pendingTimer.isRunning()) {
+                    return;
+                }
+                this.pendingDuration = duration;
+                this.nearEndWhilePlaying = false;
+                const deck = this;
+                console.log("Mixtrack Go Auto Next: deck " + this.deckNumber +
+                    " ended; waiting " + (this.delayMs / 1000) + " seconds");
+                this.pendingTimer.once(this.delayMs, function() {
+                    if (deck.inhibitManualStop ||
+                        engine.getValue(deck.group, "track_loaded") !== 1 ||
+                        engine.getValue(deck.group, "play") !== 0 ||
+                        engine.getValue(deck.group, "duration") !== deck.pendingDuration) {
+                        console.log("Mixtrack Go Auto Next: deck " + deck.deckNumber +
+                            " cancelled due to state change");
+                        return;
+                    }
+                    if (deck.isOtherDeckPlaying()) {
+                        console.log("Mixtrack Go Auto Next: deck " + deck.deckNumber +
+                            " skipped because the other deck is playing");
+                        deck.wasPlaying = false;
+                        return;
+                    }
+
+                    deck.wasPlaying = false;
+                    console.log("Mixtrack Go Auto Next: loading next library track on deck " +
+                        deck.deckNumber);
+                    deck.loadNext();
+                });
+            },
+
+            check: function() {
+                const loaded = engine.getValue(this.group, "track_loaded") === 1;
+                const playing = engine.getValue(this.group, "play") === 1;
+                const position = engine.getValue(this.group, "playposition");
+                const duration = engine.getValue(this.group, "duration");
+
+                // The playhead may reset as soon as the track finishes.
+                if (this.wasPlaying && !playing && this.nearEndWhilePlaying &&
+                    !this.inhibitManualStop && loaded && duration > 0) {
+                    this.schedule(duration);
+                }
+
+                if (this.pendingTimer.isRunning()) {
+                    if (playing || !loaded || duration !== this.pendingDuration) {
+                        this.cancelPending();
+                    }
+                    this.wasPlaying = playing;
+                    return;
+                }
+
+                if (!loaded || duration <= 0) {
+                    this.nearEndWhilePlaying = false;
+                    this.inhibitManualStop = false;
+                    this.wasPlaying = false;
+                    return;
+                }
+
+                if (playing) {
+                    this.inhibitManualStop = false;
+                    const secondsLeft = duration * (1 - clamp(position, 0, 1));
+                    this.nearEndWhilePlaying = secondsLeft <= this.endToleranceSeconds;
+                } else if (!this.wasPlaying) {
+                    this.nearEndWhilePlaying = false;
+                }
+
+                this.wasPlaying = playing;
+            }
+        };
+    },
+
+    init: function() {
+        const delaySeconds = settings.autoNextDelaySeconds;
+        const delayMs = delaySeconds * 1000;
+
+        [1, 2].forEach(function(deckNumber) {
+            const enabled = deckNumber === 1 ? settings.autoNextLeftDeck : settings.autoNextRightDeck;
+            console.log("Mixtrack Go Auto Next: deck " + deckNumber + " " +
+                (enabled ? "enabled" : "disabled") + " (delay=" + delaySeconds + "s)");
+            if (enabled) {
+                const deck = NumarkMixtrackGo.autoNext.makeDeck(deckNumber, delayMs);
+                NumarkMixtrackGo.autoNext.decks[deckNumber] = deck;
+                deck.init();
+            }
+        });
+    },
+
+    shutdown: function() {
+        Object.keys(this.decks).forEach(function(deckNumber) {
+            NumarkMixtrackGo.autoNext.decks[deckNumber].shutdown();
+        });
+        this.decks = {};
+    }
 };
 
 /**
  * Required function.
+ * Stops every timer, restores temporary values and turns off the LEDs.
  */
 NumarkMixtrackGo.shutdown = function() {
+    NumarkMixtrackGo.mainTrackHighlight.stop();
+    if (isFadeFxOn) resetFadeFxFilters();
+    NumarkMixtrackGo.smartSync.stop();
+    NumarkMixtrackGo.syncButtons.stop();
+    NumarkMixtrackGo.handoff.cancel();
+    NumarkMixtrackGo.pitchRecovery.stop();
+    libraryFocusTimers.forEach(timer => timer.stop());
+    getDecks().forEach(deck => { if (deck) deck.shutdown(); });
+    NumarkMixtrackGo.autoNext.shutdown();
     NumarkMixtrackGo.led.setAllOff();
     NumarkMixtrackGo.led.setAllShiftOff();
 };
 
+// Browse encoder: context-sensitive library navigation and Preview controls.
+const libraryFocusSidebar = 2;
+const libraryFocusTracks = 3;
+const libraryFocusNone = 0;
+const libraryFocusSearch = 1;
+// Mixxx focuses the search field when its window appears, which can happen after the mapping
+// starts. Move the focus a few times, but never away from a widget that the user chose.
+const LIBRARY_FOCUS_ATTEMPTS_MS = [1000, 2500, 5000];
 
-NumarkMixtrackGo.browseEncoder = new components.Encoder({
-    isLibraryScrolling: engine.getValue("[PreviewDeck1]", "play") === 0,
+const libraryFocusTimers = LIBRARY_FOCUS_ATTEMPTS_MS.map(() => createTimer(engine));
+
+function focusLibrarySidebarOnStart() {
+    LIBRARY_FOCUS_ATTEMPTS_MS.forEach((ms, i) => libraryFocusTimers[i].once(ms, () => {
+        const focused = engine.getValue("[Library]", "focused_widget");
+        if (focused === libraryFocusNone || focused === libraryFocusSearch) {
+            engine.setValue("[Library]", "focused_widget", libraryFocusSidebar);
+        }
+    }));
+}
+const previewDeckGroup = "[PreviewDeck1]";
+const previewSeekStep = 0.08;
+
+// As in Rekordbox, the encoder press moves between the library tree and the track list,
+// and Shift + press starts or stops Preview of the selected track.
+NumarkMixtrackGo.browseEncoder = {
+    leftShiftHeld: false,
+    pressed: false,
+    normalPushHeld: false,
+    shiftedPushHeld: false,
+    shiftPressHandled: false,
+
+    /** Shift + press: toggle Preview once per press. */
+    togglePreview: function() {
+        if (this.shiftPressHandled) {
+            return;
+        }
+        this.shiftPressHandled = true;
+        script.triggerControl(previewDeckGroup, "LoadSelectedTrackAndPlay");
+    },
+
+    /** Press: open the selected tree entry, or return from the track list to the tree. */
+    moveBetweenTreeAndTracks: function() {
+        if (engine.getValue("[Library]", "focused_widget") === libraryFocusSidebar) {
+            script.triggerControl("[Library]", "GoToItem");
+        } else {
+            engine.setValue("[Library]", "focused_widget", libraryFocusSidebar);
+        }
+    },
 
     input: function(_channel, control, value, status) {
+        const controls = NumarkMixtrackGo.controls;
+        const isRotate = status === controls.browse_encoder_rotate[0] &&
+            (control === controls.browse_encoder_rotate[1] ||
+             control === controls.browse_encoder_rotate_shift[1]);
 
-        if (status === NumarkMixtrackGo.controls.browse_encoder_rotate[0]) {
-            // also need to check for control because there is a 'browse_encoder_rotate_shift' with a different control
-            if (control === NumarkMixtrackGo.controls.browse_encoder_rotate[1]) {
-                if (value === 127) {
-                    this.onEnconderRotateEvent(-1); //rotate right
-                } else {
-                    this.onEnconderRotateEvent(1); //rotate left
+        if (isRotate) {
+            const direction = value === 127 ? -1 : 1;
+            const shifted = this.leftShiftHeld ||
+                control === controls.browse_encoder_rotate_shift[1];
+            if (this.shiftedPushHeld || this.shiftPressHandled) {
+                return;
+            }
+            if (engine.getValue(previewDeckGroup, "play") === 1) {
+                if (shifted) {
+                    return;
+                }
+                const position = engine.getValue(previewDeckGroup, "playposition");
+                engine.setValue(previewDeckGroup, "playposition",
+                    clamp(position + direction * previewSeekStep, 0, 1));
+            } else {
+                // Shift moves three entries per step, in the folder tree and in the track list.
+                const steps = shifted ? 3 : 1;
+                for (let i = 0; i < steps; i++) {
+                    engine.setValue("[Library]", "MoveVertical", direction);
                 }
             }
+            return;
+        }
+
+        const isPress = isNoteOn(status) && value > 0;
+        if (control === controls.browse_encoder_push_shift[1]) {
+            this.shiftedPushHeld = isPress;
+        } else if (control === controls.browse_encoder_push_on[1]) {
+            this.normalPushHeld = isPress;
         } else {
-            this.onButtonPushEvent();
+            return;
+        }
+        this.pressed = this.normalPushHeld || this.shiftedPushHeld;
+        if (!isPress) {
+            if (!this.pressed) {
+                this.shiftPressHandled = false;
+            }
+            return;
+        }
+        if (this.shiftedPushHeld || this.leftShiftHeld) {
+            this.togglePreview();
+        } else {
+            this.moveBetweenTreeAndTracks();
         }
     },
+};
 
-    onEnconderRotateEvent: function(rotateValue) {
+// Long-held MODE emits a separate Shift note on each deck.
+// Only the opposite deck's held Shift permits a pad mode change.
+NumarkMixtrackGo.modeShiftHeld = [false, false];
 
-        if (this.isLibraryScrolling) {
-            engine.setValue("[Playlist]", "SelectTrackKnob", rotateValue);
-        } else { // isStripSearching - 0.05 modifies the fraction of the duration of the track the encoder moves per detent while rotating
-            const currentPosition = engine.getValue("[PreviewDeck1]", "playposition");
-            let newPosition = currentPosition + currentPosition*0.05*rotateValue;
-            // prevents the trackhead from going past where the GUI can show, as we get the deck in playing status, but hear nothing
-            if (newPosition < 0) {
-                newPosition = 0;
-            }
-            engine.setValue("[PreviewDeck1]", "playposition", newPosition);
+/**
+ * Mode LED states in the order Hot Cue, Loops, Sampler, Stems.
+ * FX uses the Loops and Sampler LEDs, as in the original mapping.
+ * @param {number} mode
+ * @returns {boolean[]}
+ */
+const modeLedStates = mode => [
+    mode === PadMode.HOTCUE,
+    mode === PadMode.LOOPS || mode === PadMode.FX,
+    mode === PadMode.FX || mode === PadMode.SAMPLER,
+    mode === PadMode.STEMS,
+];
 
-            // recover playing state after the track stopping without having to click the encoder again
-            // if you are moving the trackhead back after hitting the end it is because you want to hear more
-            if (engine.getValue("[PreviewDeck1]", "play") === 0) { // reached the end after setValue with playposition and stopped playing
-                engine.setValue("[PreviewDeck1]", "play", 1);
-            }
+/**
+ * Redraw the mode LEDs after the controller firmware has changed them.
+ * @param {MixxxEngine} engine
+ * @param {() => void} render
+ */
+function createModeLedRefresh(engine, render) {
+    const timer = createTimer(engine);
+    return {
+        stop: timer.stop,
+        shift: function(held) {
+            timer.stop();
+            render();
+            // Firmware may restore its own LED state just after the MIDI event.
+            if (held) timer.every(100, render);
+            else timer.once(50, render);
+        }
+    };
+}
+
+/**
+ * Every controller input increments this count, so a Shift tap can be told from
+ * Shift held as a modifier for another control.
+ */
+const inputActivity = {count: 0};
+
+/**
+ * Count the inputs of every script binding under root: methods named input, inputWheel, inputTouch.
+ * @param {object} root
+ * @param {object[]} skip Objects whose inputs are not counted
+ */
+function countInputs(root, skip) {
+    const seen = new Set(skip);
+    const visit = (node, depth) => {
+        if (!node || typeof node !== "object" || seen.has(node) || depth > 3) return;
+        seen.add(node);
+        ["input", "inputWheel", "inputTouch"].forEach(name => {
+            const input = node[name];
+            if (typeof input !== "function") return;
+            node[name] = function(...args) {
+                inputActivity.count++;
+                return input.apply(this, args);
+            };
+        });
+        Object.keys(node).forEach(key => visit(node[key], depth + 1));
+    };
+    visit(root, 0);
+}
+
+/**
+ * Shift (a held MODE) of one deck: a tap with no other input while held is a beat jump.
+ * @param {0 | 1} index
+ * @returns {(held: boolean) => void}
+ */
+function createShiftTap(index) {
+    /** @type {number | null} */
+    let countAtPress = null;
+    return held => {
+        if (held) {
+            countAtPress = inputActivity.count;
+            return;
+        }
+        const tapped = countAtPress === inputActivity.count;
+        countAtPress = null;
+        const deck = getDecks()[index];
+        if (tapped && settings.shiftTapBeatJump && deck) deck.shiftTapBeatJump();
+    };
+}
+const shiftTaps = [createShiftTap(0), createShiftTap(1)];
+
+NumarkMixtrackGo.rightShift = {
+    input: function(_channel, _control, value, status) {
+        NumarkMixtrackGo.modeShiftHeld[1] = isNoteOn(status) && value > 0;
+        shiftTaps[1](NumarkMixtrackGo.modeShiftHeld[1]);
+        if (NumarkMixtrackGo.rightDeck) {
+            NumarkMixtrackGo.rightDeck.modeLedRefresh.shift(NumarkMixtrackGo.modeShiftHeld[1]);
         }
     },
+};
 
-    onButtonPushEvent: function() {
-        if (this.isLibraryScrolling) {
-            this.isLibraryScrolling = false;
-            engine.setValue("[PreviewDeck1]", "LoadSelectedTrackAndPlay", 1);
-        } else {
-            this.isLibraryScrolling = true;
-            script.triggerControl("[PreviewDeck1]", "stop");
+// Preserve the left Shift's existing library encoder behavior.
+NumarkMixtrackGo.leftShift = {
+    input: function(_channel, _control, value, status) {
+        const encoder = NumarkMixtrackGo.browseEncoder;
+        encoder.leftShiftHeld = isNoteOn(status) && value > 0;
+        NumarkMixtrackGo.modeShiftHeld[0] = encoder.leftShiftHeld;
+        shiftTaps[0](encoder.leftShiftHeld);
+        if (NumarkMixtrackGo.leftDeck) {
+            NumarkMixtrackGo.leftDeck.modeLedRefresh.shift(encoder.leftShiftHeld);
+        }
+        if (!encoder.leftShiftHeld && !encoder.pressed) {
+            encoder.shiftPressHandled = false;
+        }
+    },
+};
+
+// Shift + SYNC on either deck controls all eight Mixxx sampler slots.
+NumarkMixtrackGo.samplerSyncAll = new components.Button({
+    input: function(_channel, _control, value) {
+        if (value !== 127) {
+            return;
+        }
+        const enable = engine.getValue("[Sampler1]", "sync_mode") === 0 ? 1 : 0;
+        for (let i = 1; i <= 8; i++) {
+            engine.setValue(`[Sampler${i}]`, "sync_mode", enable);
         }
     },
 });
+
+// Shift + Fade FX: changes the Fade FX effect (the Quick Effect chain preset of both channels)
+NumarkMixtrackGo.fadeFxShift = new components.Button({
+    input: function(_channel, _control, value) {
+        if (value === 127) {
+            fadeFxGroups.forEach(group => script.triggerControl(group, "next_chain_preset"));
+        }
+    },
+});
+const fadeFxGroups = DECK_GROUPS.map(group => `[QuickEffectRack1_${group}]`);
+const lowEqGroups = DECK_GROUPS.map(group => `[EqualizerRack1_${group}_Effect1]`);
+
+const setFadeFxFilters = (values) => {
+    fadeFxGroups.forEach((group, index) => engine.setValue(group, "super1", values[index]));
+};
+
+const resetFadeFxFilters = () => setFadeFxFilters([0.5, 0.5]);
+
+// The Quick Effect must be active and fully wet for the manual filter to be audible.
+const enableManualQuickEffect = (group) => {
+    const slot = group.slice(0, -1) + "_Effect1]";
+    if (engine.getValue(group, "enabled") !== 1) engine.setValue(group, "enabled", 1);
+    if (engine.getValue(group, "mix") !== 1) engine.setValue(group, "mix", 1);
+    if (engine.getValue(slot, "loaded") && !engine.getValue(slot, "enabled")) {
+        engine.setValue(slot, "enabled", 1);
+    }
+};
+
+const logManualQuickEffect = (group, value) => {
+    const slot = group.slice(0, -1) + "_Effect1]";
+    console.log("Mixtrack Go Filter/Low: " + group +
+        " MIDI=" + value +
+        " super1=" + engine.getValue(group, "super1") +
+        " enabled=" + engine.getValue(group, "enabled") +
+        " mix=" + engine.getValue(group, "mix") +
+        " preset=" + engine.getValue(group, "loaded_chain_preset") +
+        " slotLoaded=" + engine.getValue(slot, "loaded") +
+        " slotEnabled=" + engine.getValue(slot, "enabled"));
+};
+
+const fadeFxBothPlaying = () =>
+    engine.getValue("[Channel1]", "play") !== 0 &&
+    engine.getValue("[Channel2]", "play") !== 0;
+
+/**
+ * Opposite filter positions for the two decks.
+ * @param {number} position MIDI value, 0 to 127
+ * @param {boolean} movingLeft
+ * @returns {[number, number]}
+ */
+function fadeFxValues(position, movingLeft) {
+    // Gentle at both edges, strongest near the midpoint.
+    const progress = position / 127;
+    const maxDepth = 0.7;
+    const depth = maxDepth * Math.pow(Math.sin(Math.PI * progress), 2);
+    const low = 0.5 - depth * 0.5;
+    const high = 0.5 + depth * 0.5;
+    return movingLeft ? [low, high] : [high, low];
+}
 
 NumarkMixtrackGo.fadeFx = new components.Button({
-    quickEffectRack1Channel1Super1Value: 0,
-    quickEffectRack1Channel2Super1Value: 0,
     input: function(_channel, control, value) {
-        if (control === NumarkMixtrackGo.controls.fadefx[1]) {
-            if (value === 127) {
-                if (isFadeFxOn === false) {
-                    this.quickEffectRack1Channel1Super1Value = engine.getValue("[QuickEffectRack1_[Channel1]]", "super1");
-                    this.quickEffectRack1Channel2Super1Value = engine.getValue("[QuickEffectRack1_[Channel2]]", "super1");
-                    isFadeFxOn = true;
-                } else {
-                    isFadeFxOn = false;
-                    engine.setValue("[QuickEffectRack1_[Channel1]]", "super1", this.quickEffectRack1Channel1Super1Value);
-                    engine.setValue("[QuickEffectRack1_[Channel2]]", "super1", this.quickEffectRack1Channel2Super1Value);
-                }
-            }
-        }
+        if (control !== NumarkMixtrackGo.controls.fadefx[1] || value !== 127) return;
+
+        isFadeFxOn = !isFadeFxOn;
+        resetFadeFxFilters();
+        refreshFadeFxLed();
     },
 });
 
-// should eventually be reviewed to get at least a better fader curve and/or
-// implement a better solution than using quick effects
-NumarkMixtrackGo.crossFader = new components.Pot({//TODO
-    input: function(_channel, _control, value) {
-        const newValue = script.absoluteLin(value, 0, 1, 0, 100);
-        const invertedValue = script.absoluteLin((127 - value), 0, 1, 0, 100);
-
-        if (isFadeFxOn) {
-            if (value === 127) {
-                engine.setValue("[QuickEffectRack1_[Channel1]]", "super1", 0);
+/**
+ * Return a tempo-synced deck to its previous rate after it becomes the active deck.
+ * @param {MixxxEngine} engine
+ * @param {() => number} now
+ */
+function createPitchRecovery(engine, now = Date.now) {
+    const groups = DECK_GROUPS;
+    /**
+     * @typedef {{targetRate: number, startRate: number | null, startedAt: number}} RecoveryState
+     * @type {(RecoveryState | null)[]}
+     */
+    const states = [null, null];
+    const timers = groups.map(() => createTimer(engine));
+    // Rates to return to once a tempo-synced monitor deck becomes the active deck.
+    /** @type {(number | null)[]} */
+    const prepared = [null, null];
+    const get = (group, key) => engine.getValue(group, key);
+    const set = (group, key, value) => engine.setValue(group, key, value);
+    const cancel = group => {
+        const index = groups.indexOf(group);
+        if (index < 0) return;
+        prepared[index] = null;
+        timers[index].stop();
+        states[index] = null;
+    };
+    return {
+        start: function(group, originalRate) {
+            const index = groups.indexOf(group);
+            if (index < 0 || NumarkMixtrackGo.crossFader.activePadDeck !== index ||
+                !Number.isFinite(originalRate)) return;
+            cancel(group);
+            /** @type {RecoveryState} */
+            const state = {targetRate: originalRate, startRate: null, startedAt: 0};
+            states[index] = state;
+            timers[index].every(20, () => {
+                const currentRate = get(group, "rate");
+                if (!Number.isFinite(currentRate)) {
+                    cancel(group);
+                    return;
+                }
+                if (state.startRate === null) {
+                    state.startRate = currentRate;
+                    state.startedAt = now();
+                    if (Math.abs(currentRate - state.targetRate) < 0.00001) {
+                        set(group, "rate", state.targetRate);
+                        cancel(group);
+                        return;
+                    }
+                }
+                const progress = Math.min(1, (now() - state.startedAt) / 30000);
+                set(group, "rate",
+                    state.startRate + (state.targetRate - state.startRate) * smoothstep(progress));
+                if (progress >= 1) {
+                    set(group, "rate", state.targetRate);
+                    cancel(group);
+                }
+            });
+        },
+        prepare: function(group, originalRate) {
+            const index = groups.indexOf(group);
+            if (index < 0 || !Number.isFinite(originalRate)) return;
+            // Repeated syncs before the handoff must keep the first, unsynced rate.
+            if (prepared[index] === null) prepared[index] = originalRate;
+        },
+        activate: function(group) {
+            const index = groups.indexOf(group);
+            if (index < 0) return;
+            let rate = prepared[index];
+            if (settings.hardActiveDeckLock) {
+                // The locked deck always returns to the original tempo of its track, whether it was
+                // changed by sync or by hand. With Sync Lock, the tempo belongs to both decks.
+                if (states[index] || get(group, "sync_mode") > 0) return;
+                rate = 0;
             }
-            if (value === 0) {
-                engine.setValue("[QuickEffectRack1_[Channel2]]", "super1", 0);
-            }
-
-            if (value < 63) {
-                engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 0, 23, 63));
-            } else { // tracks get cut at about 10% past midpoint
-                engine.setValue("[Master]", "crossfader", script.absoluteLin(value, 0, 1, 63, 103));
-            }
-
-            const channel1Super1StoredValue = engine.getValue("[QuickEffectRack1_[Channel1]]", "super1");
-            const channel1ValueChange = channel1Super1StoredValue - newValue;
-            //takeover at 5% distance
-            if ((channel1ValueChange < 0.05 && channel1ValueChange > -0.05)) {
-                engine.setValue("[QuickEffectRack1_[Channel1]]", "super1", newValue);
-            }
-
-            const channel2Super1StoredValue = engine.getValue("[QuickEffectRack1_[Channel2]]", "super1");
-            const channel2ValueChange = channel2Super1StoredValue - invertedValue;
-            //takeover at 5% distance
-            if ((channel2ValueChange < 0.05 && channel2ValueChange > -0.05)) {
-                engine.setValue("[QuickEffectRack1_[Channel2]]", "super1", invertedValue);
-            }
-        } else {
-            engine.setValue("[Master]", "crossfader", script.absoluteLin(value, -1.0, 1.0, 0, 127));
+            if (rate === null) return;
+            this.start(group, rate);
+        },
+        // Keep the tempo steady while both decks are audible; activate() continues later.
+        hold: function(group) {
+            const index = groups.indexOf(group);
+            const state = index < 0 ? null : states[index];
+            if (!state) return;
+            cancel(group);
+            prepared[index] = state.targetRate;
+        },
+        cancel,
+        stop: function() {
+            groups.forEach(cancel);
         }
+    };
+}
+
+/**
+ * Return a deck to the original tempo of its track.
+ * @param {MixxxEngine} engine
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ * @param {DeckGroup} group
+ */
+function resetDeckTempo(engine, pitchRecovery, group) {
+    // With Sync Lock, this change would also move the tempo of the other deck.
+    if (engine.getValue(group, "sync_mode") > 0) return;
+    pitchRecovery.cancel(group);
+    engine.setValue(group, "rate", 0);
+}
+
+/**
+ * Finish a handoff after the crossfader has rested at an edge. Until then both decks play at
+ * the same tempo, because Mixxx cannot match the phase to a stopped deck. Then the silent deck
+ * stops at its original tempo and the active deck returns to its own tempo.
+ * @param {MixxxEngine} engine
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ * @param {(deckIndex: number) => void} stopDeck
+ * @param {number} delayMs
+ */
+function createHandoff(engine, pitchRecovery, stopDeck, delayMs) {
+    const timer = createTimer(engine);
+    /** @type {number | null} Deck that was playing when the edge was reached */
+    let deckToStop = null;
+    const cancel = () => {
+        timer.stop();
+        deckToStop = null;
+    };
+    return {
+        cancel,
+        /** @param {number} activeIndex */
+        edgeReached: function(activeIndex) {
+            cancel();
+            const monitorIndex = 1 - activeIndex;
+            if (settings.stopMonitorDeckOnActivation &&
+                engine.getValue(DECK_GROUPS[monitorIndex], "play") === 1) deckToStop = monitorIndex;
+            const finish = () => {
+                const index = deckToStop;
+                deckToStop = null;
+                if (index !== null) {
+                    stopDeck(index);
+                    resetDeckTempo(engine, pitchRecovery, DECK_GROUPS[index]);
+                }
+                pitchRecovery.activate(DECK_GROUPS[activeIndex]);
+            };
+            if (delayMs === 0) finish();
+            else timer.once(delayMs, finish);
+        },
+        /**
+         * @param {number} deckIndex
+         * @param {number | null} activeIndex
+         */
+        deckStopped: function(deckIndex, activeIndex) {
+            // If this deck is started again before the delay ends, do not stop it.
+            if (deckToStop === deckIndex) deckToStop = null;
+            if (activeIndex !== null && activeIndex !== deckIndex) {
+                pitchRecovery.activate(DECK_GROUPS[activeIndex]);
+            }
+        },
+    };
+}
+
+/**
+ * Match the monitor deck's tempo to the active deck before a crossfader handoff.
+ * @param {MixxxEngine} engine
+ * @param {ReturnType<typeof createLeds>} led
+ * @param {(group: string, control: string) => void} trigger
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ */
+function createSmartSync(engine, led, trigger, pitchRecovery) {
+    const groups = DECK_GROUPS;
+    const get = (group, key) => engine.getValue(group, key);
+    const set = (group, key, value) => engine.setValue(group, key, value);
+    const activeGroup = () => {
+        const index = NumarkMixtrackGo.crossFader.activePadDeck;
+        return index === 0 || index === 1 ? groups[index] : null;
+    };
+    const activeOrientation = () => {
+        const group = activeGroup();
+        return group ? get(group, "orientation") : null;
+    };
+    const effectivePosition = value =>
+        toEffectivePosition(value / MIDI_MAX * 2 - 1, isCrossfaderReversed());
+    const ledTimer = createTimer(engine);
+    return {
+        enabled: false,
+        /** @type {number | null} */
+        position: null,
+        blink: true,
+        refreshLed: function(index) {
+            const group = groups[index];
+            if (this.enabled) {
+                if (this.blink) led.set("sync", "bright", index);
+                else led.set("sync", "off", index);
+            } else if (get(group, "sync_mode") > 0 || get(group, "sync_enabled")) {
+                led.set("sync", "bright", index);
+            } else {
+                led.set("sync", "dim", index);
+            }
+        },
+        refreshLeds: function() {
+            groups.forEach((_group, index) => this.refreshLed(index));
+        },
+        stop: function() {
+            ledTimer.stop();
+            this.enabled = false;
+            pitchRecovery.stop();
+            this.refreshLeds();
+        },
+        toggle: function() {
+            if (this.enabled) {
+                this.stop();
+                return;
+            }
+            groups.forEach(group => {
+                if (get(group, "sync_mode") > 0) set(group, "sync_mode", 0);
+            });
+            this.enabled = true;
+            if (this.position === null) {
+                this.position = Math.round((get("[Master]", "crossfader") + 1) * 127 / 2);
+            }
+            this.blink = true;
+            this.refreshLeds();
+            ledTimer.every(250, () => {
+                this.blink = get("[App]", "indicator_500ms") !== 0;
+                this.refreshLeds();
+            });
+            this.checkCurrentPosition();
+        },
+        sync: function() {
+            const main = activeGroup();
+            if (!main) return;
+            const monitor = groups[main === groups[0] ? 1 : 0];
+            if (get(main, "play") !== 1) return;
+            // Auto-play starts the monitor deck only at the handoff, after this threshold,
+            // so a loaded, stopped deck has to receive the tempo in advance.
+            if (get(monitor, "play") !== 1 &&
+                !(settings.autoPlayOnActiveDeckSwitch && get(monitor, "track_loaded") === 1)) return;
+            const referenceBpm = get(main, "bpm");
+            const monitorBpm = get(monitor, "bpm");
+            if (!isTempoCompatible(referenceBpm, monitorBpm, settings.smartSyncMaxPercent)) return;
+            const originalRate = get(monitor, "rate");
+            if (!Number.isFinite(originalRate)) return;
+            pitchRecovery.hold(main);
+            trigger(monitor, "beatsync_tempo");
+            // Align beats while the monitor deck is still quiet. Mixxx ignores phase requests
+            // for a stopped deck; with Auto-play its phase is aligned when it starts.
+            if (get(monitor, "play") === 1) trigger(monitor, "beatsync_phase");
+            pitchRecovery.prepare(monitor, originalRate);
+        },
+        checkCurrentPosition: function() {
+            if (hasLeftSide(activeOrientation(), effectivePosition(this.position))) this.sync();
+        },
+        /** @param {number} index Deck that has just started */
+        deckStarted: function(index) {
+            if (!this.enabled) return;
+            if (NumarkMixtrackGo.crossFader.activePadDeck === index) trigger(groups[index], "beatsync_phase");
+            // A monitor deck started in the middle of a transition missed the threshold.
+            else this.checkCurrentPosition();
+        },
+        /** @param {number} index Started deck that now runs at its normal speed */
+        confirmPhase: function(index) {
+            if (!this.enabled || !groups.every(group => get(group, "play") === 1) ||
+                engine.isScratching(index + 1)) return;
+            if (NumarkMixtrackGo.crossFader.activePadDeck === index ||
+                hasLeftSide(activeOrientation(), effectivePosition(this.position))) {
+                trigger(groups[index], "beatsync_phase");
+            }
+        },
+        setPosition: function(value, activeDeck = NumarkMixtrackGo.crossFader.activePadDeck) {
+            const previous = this.position;
+            this.position = value;
+            if (!this.enabled || previous === null || previous === value ||
+                (activeDeck !== 0 && activeDeck !== 1)) return;
+            const group = groups[activeDeck];
+            const orientation = get(group, "orientation");
+            if (!hasLeftSide(orientation, effectivePosition(previous)) &&
+                hasLeftSide(orientation, effectivePosition(value))) this.sync();
+        }
+    };
+}
+/**
+ * SYNC buttons. As on the DDJ-FLX4: press for Beat Sync, hold for Sync Lock of this deck,
+ * press again to turn Sync Lock off. With "SYNC buttons work as Smart Sync": press for Beat Sync,
+ * hold one for Sync Lock of both decks, hold both for Smart Sync, and with Smart Sync
+ * three quick presses on the monitor deck reset its tempo.
+ * @param {MixxxEngine} engine
+ * @param {(group: string, control: string) => void} trigger
+ * @param {ReturnType<typeof createSmartSync>} smartSync
+ * @param {ReturnType<typeof createPitchRecovery>} pitchRecovery
+ * @param {() => number} now
+ */
+function createSyncButtons(engine, trigger, smartSync, pitchRecovery, now = Date.now) {
+    const groups = DECK_GROUPS;
+    const down = [false, false];
+    const pressedAt = [0, 0];
+    const releasedAt = [0, 0];
+    const pressCount = [0, 0];
+    let chord = false;
+    const hold = createTimer(engine);
+    const setSyncLock = enabled => {
+        if (enabled) smartSync.stop();
+        const activeDeck = NumarkMixtrackGo.crossFader.activePadDeck;
+        const leader = activeDeck === 0 || activeDeck === 1 ? activeDeck : 0;
+        groups.forEach((group, index) => {
+            const mode = !enabled ? 0 : index === leader ? 2 : 1;
+            engine.setValue(group, "sync_mode", mode);
+        });
+        smartSync.refreshLeds();
+    };
+    const updateLeader = () => {
+        if (!groups.some(group => engine.getValue(group, "sync_mode") > 0)) return;
+        const leader = NumarkMixtrackGo.crossFader.activePadDeck;
+        if (leader !== 0 && leader !== 1) return;
+        groups.forEach((group, index) => {
+            engine.setValue(group, "sync_mode", index === leader ? 2 : 1);
+        });
+        smartSync.refreshLeds();
+    };
+    // DDJ-FLX4 behavior: Sync Lock turns on while the button is held, so a release only syncs once.
+    let lockedByHold = false;
+    const standardInput = (index, pressed) => {
+        const group = groups[index];
+        if (pressed) {
+            lockedByHold = false;
+            if (engine.getValue(group, "sync_enabled") === 1) {
+                engine.setValue(group, "sync_enabled", 0);
+                lockedByHold = true;
+                return;
+            }
+            hold.once(SYNC_LOCK_HOLD_MS, () => {
+                if (!down[index] || smartSync.enabled) return;
+                lockedByHold = true;
+                engine.setValue(group, "sync_enabled", 1);
+            });
+            return;
+        }
+        hold.stop();
+        if (lockedByHold) return;
+        pitchRecovery.cancel(group);
+        trigger(group, "beatsync");
+    };
+    return {
+        stop: function() {
+            hold.stop();
+            down[0] = false;
+            down[1] = false;
+            chord = false;
+        },
+        updateLeader,
+        input: function(_channel, _control, value, status, deckGroup) {
+            const index = groups.indexOf(deckGroup);
+            const pressed = isNoteOn(status) && value > 0;
+            if (index < 0 || down[index] === pressed) return;
+            down[index] = pressed;
+            if (!settings.syncButtonsSmart) {
+                standardInput(index, pressed);
+                return;
+            }
+            if (pressed) {
+                pressedAt[index] = now();
+                if (now() - releasedAt[index] > SYNC_SERIES_MS) pressCount[index] = 0;
+                if (down.every(Boolean) && !chord) {
+                    chord = true;
+                    pressCount.fill(0);
+                    hold.once(1000, () => {
+                        if (down.every(Boolean)) smartSync.toggle();
+                    });
+                }
+                return;
+            }
+            if (chord) {
+                hold.stop();
+                if (!down.some(Boolean)) chord = false;
+                return;
+            }
+            const group = groups[index];
+            if (now() - pressedAt[index] >= 1000) {
+                pressCount[index] = 0;
+                // Smart Sync and Sync Lock are mutually exclusive.
+                if (!smartSync.enabled) {
+                    setSyncLock(!groups.every(item => engine.getValue(item, "sync_mode") > 0));
+                }
+                return;
+            }
+            releasedAt[index] = now();
+            pressCount[index]++;
+            if (pressCount[index] >= SYNC_RESET_PRESSES) {
+                pressCount[index] = 0;
+                if (smartSync.enabled && index !== NumarkMixtrackGo.crossFader.activePadDeck) {
+                    resetDeckTempo(engine, pitchRecovery, group);
+                    return;
+                }
+            }
+            pitchRecovery.cancel(group);
+            trigger(group, "beatsync");
+        }
+    };
+}
+
+NumarkMixtrackGo.pitchRecovery = createPitchRecovery(engine);
+NumarkMixtrackGo.smartSync = createSmartSync(
+    engine, NumarkMixtrackGo.led,
+    pulseControl,
+    NumarkMixtrackGo.pitchRecovery
+);
+NumarkMixtrackGo.handoff = createHandoff(engine, NumarkMixtrackGo.pitchRecovery, index => {
+    const deck = getDecks()[index];
+    if (deck) deck.stopForMonitor();
+}, settings.monitorStopDelaySeconds * 1000);
+NumarkMixtrackGo.syncButtons = createSyncButtons(
+    engine,
+    (group, control) => script.triggerControl(group, control),
+    NumarkMixtrackGo.smartSync,
+    NumarkMixtrackGo.pitchRecovery
+);
+
+/**
+ * One crossfader movement, described before any control changes.
+ * @typedef {object} CrossfaderMove
+ * @property {number} value MIDI value, 0 to 127
+ * @property {number} previous Previous MIDI value
+ * @property {number} position Mixxx crossfader position, -1 to 1
+ * @property {number} effective Position after applying the Mixxx reverse option
+ * @property {number} previousEffective
+ * @property {boolean} reversed
+ * @property {boolean} atEdge The fader is at a physical end
+ * @property {boolean} enteredEdge The fader has just reached a physical end
+ */
+
+/**
+ * @param {number} value
+ * @param {number} previous
+ * @param {number | null} lastPosition Last received value, or null before the first message
+ * @param {boolean} reversed
+ * @returns {CrossfaderMove}
+ */
+// Physical crossfaders do not always reach 0 or 127, so a few steps count as the end.
+const CROSSFADER_EDGE_STEPS = 3;
+
+/**
+ * Physical end of the crossfader: 0 for the left end, 2 for the right end.
+ * @param {number | null} value MIDI value
+ * @returns {0 | 2 | null}
+ */
+const crossfaderEdge = value => value === null ? null
+    : value <= CROSSFADER_EDGE_STEPS ? 0 : value >= MIDI_MAX - CROSSFADER_EDGE_STEPS ? 2 : null;
+
+function describeCrossfaderMove(value, previous, lastPosition, reversed) {
+    const position = script.absoluteLin(value, -1.0, 1.0, 0, MIDI_MAX);
+    const previousPosition = script.absoluteLin(previous, -1.0, 1.0, 0, MIDI_MAX);
+    return {
+        value, previous, position, reversed,
+        effective: toEffectivePosition(position, reversed),
+        previousEffective: toEffectivePosition(previousPosition, reversed),
+        atEdge: crossfaderEdge(value) !== null,
+        enteredEdge: crossfaderEdge(value) !== null && crossfaderEdge(value) !== crossfaderEdge(lastPosition),
+    };
+}
+
+/**
+ * Steps that run for every crossfader message. The order matters: Smart Sync needs the
+ * outgoing active deck, and Auto-play needs the new one.
+ * @type {((move: CrossfaderMove) => void)[]}
+ */
+const crossfaderPipeline = [
+    function applyPosition(move) {
+        engine.setValue("[Master]", "crossfader", move.position);
+    },
+    function matchTempo(move) {
+        NumarkMixtrackGo.smartSync.setPosition(move.value, NumarkMixtrackGo.crossFader.activePadDeck);
+    },
+    function switchActiveDeck(move) {
+        NumarkMixtrackGo.crossFader.updateActivePadDeck(move.position);
+    },
+    function autoPlayIncomingDeck(move) {
+        if (!settings.autoPlayOnActiveDeckSwitch) return;
+        const side = crossedActivationSide(move.previousEffective, move.effective, autoPlayBoundaries);
+        if (side === null) return;
+        const next = deckIndexForSide(side);
+        const deck = getDecks()[next];
+        if (deck && engine.getValue(DECK_GROUPS[next], "track_loaded") === 1 &&
+            engine.getValue(DECK_GROUPS[next], "play") === 0) {
+            deck.autoStart();
+        }
+    },
+    function enforceHardLock() {
+        if (!settings.hardActiveDeckLock) return;
+        getDecks().forEach(deck => { if (deck) deck.enforceHardLock(); });
+    },
+    function cueSilentDeck(move) {
+        if (!settings.autoPflAtCrossfaderEdges || !move.enteredEdge) return;
+        // With a reversed crossfader the audible side is swapped.
+        const rightAudible = (crossfaderEdge(move.value) === 2) !== move.reversed;
+        engine.setValue("[Channel1]", "pfl", rightAudible ? 1 : 0);
+        engine.setValue("[Channel2]", "pfl", rightAudible ? 0 : 1);
+    },
+    function cueBothDecksInCenter(move) {
+        if (!settings.autoPflBothInCenter) return;
+        const percent = value => value / MIDI_MAX * 100;
+        const inCenter = value => percent(value) >= settings.autoPflCenterLeftPercent &&
+            percent(value) <= settings.autoPflCenterRightPercent;
+        // Only on entering the zone, so PFL can still be changed by hand inside it.
+        if (!inCenter(move.value) || inCenter(move.previous)) return;
+        DECK_GROUPS.forEach(group => engine.setValue(group, "pfl", 1));
+    },
+    function finishHandoff(move) {
+        const active = NumarkMixtrackGo.crossFader.activePadDeck;
+        if (!move.atEdge) NumarkMixtrackGo.handoff.cancel();
+        else if (move.enteredEdge && active !== null) NumarkMixtrackGo.handoff.edgeReached(active);
+    },
+    function applyFadeFx(move) {
+        // Ignore duplicate MIDI reports: a stationary crossfader must not erase
+        // a manual filter adjustment, even at an edge.
+        if (!isFadeFxOn || move.value === move.previous) return;
+        if (move.value === 0 || move.value === MIDI_MAX || !fadeFxBothPlaying()) {
+            resetFadeFxFilters();
+            return;
+        }
+        setFadeFxFilters(fadeFxValues(move.value, move.value < move.previous));
+    },
+];
+
+NumarkMixtrackGo.crossFader = new components.Pot({
+    /** @type {number | null} */
+    lastPosition: null,
+    /** @type {number | null} */
+    activePadDeck: null,
+    /** @param {number} position Mixxx crossfader position, -1 to 1 */
+    updateActivePadDeck: function(position) {
+        const previous = this.activePadDeck;
+        const currentSide = previous === null ? null : engine.getValue(DECK_GROUPS[previous], "orientation");
+        const side = nextActiveSide(
+            toEffectivePosition(position, isCrossfaderReversed()), currentSide, activationBoundaries);
+        if (side === null) return;
+        const next = deckIndexForSide(side);
+        if (next < 0 || next === previous) return;
+
+        this.activePadDeck = next;
+        if (previous !== null) NumarkMixtrackGo.pitchRecovery.cancel(DECK_GROUPS[previous]);
+        // While the previous deck is playing, both must keep the same tempo.
+        if (previous !== null && engine.getValue(DECK_GROUPS[previous], "play") !== 1) {
+            NumarkMixtrackGo.pitchRecovery.activate(DECK_GROUPS[next]);
+        }
+        NumarkMixtrackGo.syncButtons.updateLeader();
+        const decks = getDecks();
+        if (!settings.resetPadModeOnDeckChange) return;
+        if (previous !== null) {
+            decks.forEach(deck => { if (deck) deck.clearDeckPadEffects(); });
+        }
+        if (decks[next]) decks[next].resetPadMode();
+    },
+    input: function(_channel, _control, value) {
+        const previous = this.lastPosition === null
+            ? Math.round((engine.getValue("[Master]", "crossfader") + 1) * MIDI_MAX / 2)
+            : this.lastPosition;
+        const move = describeCrossfaderMove(value, previous, this.lastPosition, isCrossfaderReversed());
+        this.lastPosition = value;
+        crossfaderPipeline.forEach(step => step(move));
     }
 });
 
@@ -811,14 +1884,12 @@ NumarkMixtrackGo.filterLowSwitcher = new components.Button({
             if (filterLowSwitch === 0) {
                 filterLowSwitch = 1;
                 // without this the softTakeover calls in init() dont work
-                engine.softTakeoverIgnoreNextValue("[EqualizerRack1_[Channel1]_Effect1]", "parameter1");
-                engine.softTakeoverIgnoreNextValue("[EqualizerRack1_[Channel2]_Effect1]", "parameter1");
+                lowEqGroups.forEach(group => engine.softTakeoverIgnoreNextValue(group, "parameter1"));
             } else {
                 filterLowSwitch = 0;
-                // without this the softTakeover calls in init() dont work
-                engine.softTakeoverIgnoreNextValue("[QuickEffectRack1_[Channel1]]", "super1");
-                engine.softTakeoverIgnoreNextValue("[QuickEffectRack1_[Channel2]]", "super1");
+                fadeFxGroups.forEach(enableManualQuickEffect);
             }
+            console.log("Mixtrack Go Filter/Low: mode=" + (filterLowSwitch === 0 ? "FILTER" : "LOW"));
         }
     },
 });
@@ -831,708 +1902,1185 @@ NumarkMixtrackGo.vinylModeSwitcher = new components.Button({
     },
 });
 
-NumarkMixtrackGo.Deck = function(deckIndex, deckNumber) {
-    components.Deck.call(this, deckNumber);
-    const group = `[Channel${deckNumber}]`;
-
-    const padModesNumber = padModes.length;
-    let currentPadMode = 0;
-    let isStemsTrackLoaded = false;
-
-    // pfl status led control
-    const pflConnection = engine.makeConnection(group, "pfl", function() {
-        if (engine.getValue(group, "pfl") === 1) {
-            NumarkMixtrackGo.led.setPflBright(deckIndex);
-        } else {
-            NumarkMixtrackGo.led.setPflDim(deckIndex);
-        }
-    });
-
-    // load status led control
-    const loadConnection = engine.makeConnection(group, "track_loaded", function() {
-        isStemsTrackLoaded = false;
-        if (engine.getValue(group, "track_loaded") === 1) {
-            try { // stemsStateConnection is undefined in mixxx < 2.6
-                stemsStateConnection.trigger(); // to evaluate if its a stems track
-            } catch (error) {
-                console.log(error);
-            }
-
-            NumarkMixtrackGo.led.setLoadBright(deckIndex);
-        } else {
-            NumarkMixtrackGo.led.setLoadDim(deckIndex);
-        }
-    });
-
-    // hotcue status led controls
-    this.hotcueConnections = [];
-    for (let i = 1; i <= 4; i++) {
-        const hotcueStatusControl = `hotcue_${i}_status`;
-        this.hotcueConnections[i] = engine.makeConnection(group, hotcueStatusControl, function() {
-            if (currentPadMode === 0) {
-                const hotCueStatus = engine.getValue(group, hotcueStatusControl);
-                if (hotCueStatus === 0) {
-                    NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                    NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
-                } else { //status = 1 or 2
-                    NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                    NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
-                }
-            }
-        });
-    }
-
-    // pads beat loop led control
-    for (let i = 1; i <= 4; i++) {
-        engine.makeConnection("[App]", "indicator_500ms", function() {
-            if (currentPadMode === 1) {
-                if (engine.getValue(group, `beatloop_${beatloopPadSizes[i-1]}_enabled`) === 1) {
-                    if (engine.getValue("[App]", "indicator_500ms") === 1) {
-                        NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                    } else {
-                        NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                    }
-                } else {
-                    NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                }
-            }
-        });
-    }
-
-    // pads [1-3] fx mode led control
-    for (let i = 1; i <= 3; i++) {
-        const effectRackEffectUnitGroup = `[EffectRack1_EffectUnit${i}]`;
-        const effectEnableControl = `group_${group}_enable`;
-        engine.makeConnection(effectRackEffectUnitGroup, effectEnableControl, function() {
-            if (engine.getValue(effectRackEffectUnitGroup, effectEnableControl) === 1) {
-                NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPadDim(i, deckIndex);
-            }
-        });
-    }
-    // pad 4 fx mode led control
-    engine.makeConnection(group, beatloopRollControl, function() {
-        if (engine.getValue(group, beatloopRollControl) === 1) {
-            NumarkMixtrackGo.led.setPadBright(4, deckIndex);
-        } else {
-            NumarkMixtrackGo.led.setPadDim(4, deckIndex);
-        }
-    });
-
-    // sampler pad loaded and playing led control
-    for (let i = 1; i <= 4; i++) {
-        const samplerGroup = `[Sampler${i}]`;
-        engine.makeConnection(samplerGroup, "track_loaded", function() {
-            if (currentPadMode === 3) {
-                if (engine.getValue(samplerGroup, "track_loaded") === 1) {
-                    NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                    NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
-                } else {
-                    NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                    NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
-                }
-            }
-        });
-        engine.makeConnection("[App]", "indicator_500ms", function() {
-            if (currentPadMode === 3) {
-                if (engine.getValue(samplerGroup, "track_loaded") === 1) {
-                    if (engine.getValue(samplerGroup, "play_indicator") === 1) {
-                        if (engine.getValue("[App]", "indicator_500ms") === 1) {
-                            NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                        } else {
-                            NumarkMixtrackGo.led.setPadDim(i, deckIndex);
-                        }
-                    } else {
-                        NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                    }
-                }
-            }
-        });
-    }
-
-    // sync led control
-    const syncConnection = engine.makeConnection(group, "sync_enabled", function() {
-        const syncIndicatorState = engine.getValue(group, "sync_enabled");
-        if (syncIndicatorState === 0) {
-            NumarkMixtrackGo.led.setSyncDim(deckIndex);
-        } else if (syncIndicatorState === 1) {
-            NumarkMixtrackGo.led.setSyncBright(deckIndex);
-        }
-    });
-
-    // cue led control
-    const cueConnection = engine.makeConnection(group, "cue_indicator", function() {
-        const cueIndicatorState = engine.getValue(group, "cue_indicator");
-        if (cueIndicatorState === 0) {
-            NumarkMixtrackGo.led.setCueDim(deckIndex);
-            NumarkMixtrackGo.led.setCueShiftDim(deckIndex);
-        } else if (cueIndicatorState === 1 || cueIndicatorState === 2) {
-            NumarkMixtrackGo.led.setCueBright(deckIndex);
-            NumarkMixtrackGo.led.setCueShiftBright(deckIndex);
-        }
-    });
-
-    // play led control
-    const playIndicatorConnection = engine.makeConnection(group, "play_indicator", function() {
-        if (engine.getValue(group, "play_indicator") === 1) {
-            NumarkMixtrackGo.led.setPlayBright(deckIndex);
-        } else {
-            NumarkMixtrackGo.led.setPlayDim(deckIndex);
-        }
-    });
-
-    // set play led default state
-    const playConnection = engine.makeConnection(group, "play", function() {
-        if (engine.getValue(group, "play")=== 0) {
-            NumarkMixtrackGo.led.setPlayDim(deckIndex);
-            //if play stops and fade fx is on, the effects need to be reset (same on serato)
-            if (isFadeFxOn) {
-                engine.setValue("[QuickEffectRack1_[Channel1]]", "super1", 0);
-                engine.setValue("[QuickEffectRack1_[Channel2]]", "super1", 0);
-            }
-        }
-    });
-
-    const playAndCueShiftTrackLoadedConnection = engine.makeConnection(group, "track_loaded", function() {
-        const loadedState = engine.getValue(group, "track_loaded");
-        if (loadedState === 0) {
-            NumarkMixtrackGo.led.setCueShiftDim(deckIndex);
-            NumarkMixtrackGo.led.setPlayShiftDim(deckIndex);
-        } else if (loadedState === 1) {
-            NumarkMixtrackGo.led.setCueShiftBright(deckIndex);
-            NumarkMixtrackGo.led.setPlayShiftBright(deckIndex);
-        }
-    });
-
-    const drumsStemGroup = `[Channel${deckNumber}_Stem1]`;
-    const bassStemGroup = `[Channel${deckNumber}_Stem2]`;
-    const synthsStemGroup = `[Channel${deckNumber}_Stem3]`;
-    const voiceStemGroup = `[Channel${deckNumber}_Stem4]`;
-
-    // sets all stem pad leds according to their associated stem part mute state
-    // should only be called when a stem track is loaded
-    const setAllStemPadLeds = function() {
-        if (currentPadMode === 4) {
-            if (engine.getValue(drumsStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad1Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad1Bright(deckIndex);
-            }
-            if (engine.getValue(bassStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad2Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad2Bright(deckIndex);
-            }
-            if (engine.getValue(synthsStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad3Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad3Bright(deckIndex);
-            }
-            if (engine.getValue(voiceStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad4Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad4Bright(deckIndex);
-            }
-        }
-    };
-
-    const stemsStateConnection = engine.makeConnection(group, "stem_count", function() {
-        if (engine.getValue(group, "stem_count") > 0) {
-            isStemsTrackLoaded = true;
-            setAllStemPadLeds();
-        } else {
-            isStemsTrackLoaded = false;
-            if (currentPadMode === 4) {
-                NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-            }
-        }
-        setAcapelAndInstruLed();
-    });
-
-    // stem led coordination
-    const setAcapelAndInstruLed = function() {
-        const isDrumStemMuted = engine.getValue(drumsStemGroup, "mute") === 1;
-        const isBassStemMuted = engine.getValue(bassStemGroup, "mute") === 1;
-        const isSynthsStemMuted = engine.getValue(synthsStemGroup, "mute") === 1;
-        const isVoiceStemMuted = engine.getValue(voiceStemGroup, "mute") === 1;
-
-        if (isStemsTrackLoaded) {
-            if (isDrumStemMuted && isBassStemMuted && isSynthsStemMuted && !isVoiceStemMuted) {
-                NumarkMixtrackGo.led.setAcapelBright(deckIndex);
-                NumarkMixtrackGo.led.setInstruDim(deckIndex);
-            } else if (!isDrumStemMuted && !isBassStemMuted && !isSynthsStemMuted && isVoiceStemMuted) {
-                NumarkMixtrackGo.led.setAcapelDim(deckIndex);
-                NumarkMixtrackGo.led.setInstruBright(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setAcapelDim(deckIndex);
-                NumarkMixtrackGo.led.setInstruDim(deckIndex);
-            }
-        } else {
-            NumarkMixtrackGo.led.setAcapelOff(deckIndex);
-            NumarkMixtrackGo.led.setInstruOff(deckIndex);
-        }
-    };
-
-    // these next 4 makeConnections set each their corresponding pad led
-    // and refresh the state of the acapel and instru leds
-    engine.makeConnection(drumsStemGroup, "mute", function() {
-        if (isStemsTrackLoaded) {
-            if (engine.getValue(drumsStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad1Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad1Bright(deckIndex);
-            }
-            setAcapelAndInstruLed();
-        }
-    });
-    engine.makeConnection(bassStemGroup, "mute", function() {
-        if (isStemsTrackLoaded) {
-            if (engine.getValue(bassStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad2Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad2Bright(deckIndex);
-            }
-            setAcapelAndInstruLed();
-        }
-    });
-    engine.makeConnection(synthsStemGroup, "mute", function() {
-        if (isStemsTrackLoaded) {
-            if (engine.getValue(synthsStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad3Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad3Bright(deckIndex);
-            }
-            setAcapelAndInstruLed();
-        }
-    });
-    engine.makeConnection(voiceStemGroup, "mute", function() {
-        if (isStemsTrackLoaded) {
-            if (engine.getValue(voiceStemGroup, "mute") === 1) {
-                NumarkMixtrackGo.led.setPad4Off(deckIndex);
-            } else {
-                NumarkMixtrackGo.led.setPad4Bright(deckIndex);
-            }
-            setAcapelAndInstruLed();
-        }
-    });
-
-    this.setDeckStartLeds = function() {
-        pflConnection.trigger();
-        NumarkMixtrackGo.led.setPflShiftDim(deckIndex); // shift pfl is always dim
-
-        loadConnection.trigger();
-        NumarkMixtrackGo.led.setLoadShiftBright(deckIndex); // shift load is always bright
-
-        // hotcues - controller is always started at hotcue mode so only hotcue leds need to be set
-        for (let i = 1; i <= 4; i++) {
-            this.hotcueConnections[i].trigger();
-        }
-        syncConnection.trigger();
-        NumarkMixtrackGo.led.setSyncShiftDim(deckIndex); //shift sync is always dim (different than serato on purpose)
-
-        cueConnection.trigger();
-        playConnection.trigger();
-        playIndicatorConnection.trigger();
-        playAndCueShiftTrackLoadedConnection.trigger();
-
-        try { // stemsStateConnection is undefined in mixxx < 2.6
-            stemsStateConnection.trigger();
-        } catch (error) {
-            console.log(error);
-        }
-
-        // mode leds - controller always loads in hotcue
-        NumarkMixtrackGo.led.setModeHotcueBright(deckIndex);
-        NumarkMixtrackGo.led.setModeLoopsDim(deckIndex);
-        NumarkMixtrackGo.led.setModeSamplerDim(deckIndex);
-        NumarkMixtrackGo.led.setModeStemsDim(deckIndex);
-    };
-
-    // had to implement this because the midi learning tool's reverse wasn't working
-    this.tempoFader = new components.Pot({
-        msb: 0,
-        lsb: 0,
-        input: function(_channel, control, value) {
-            if (control === 0x09) { // midi control received for the msb value
-                this.msb = value;
-            }
-            if (control === 0x29) { // midi control received for the lsb value
-                this.lsb = value;
-            }
-
-            const forteenBitValue = (this.msb << 7) | this.lsb;// Construct the 14-bit number
-
-            // Range is 0x0000..0x3FFF center @ 0x2000, i.e. 0..16383 center @ 8192
-            const rate = (forteenBitValue - 8192) / 8191;
-
-            // on this specific controller the resulting value needs to be inverted
-            // (the midi learning tool invert was failing and this is why i needed to implement the control in js)
-            const invertedRate = rate * -1;
-
-            engine.setValue(group, "rate", invertedRate);
-        }
-    });
-    // changes the mode and sets the pad leds accordingly
-    this.mode = new components.Button({
-        input: function(_channel, _control, value) {
-            if (value === 127) {
-                if (currentPadMode < padModesNumber - 1) {
-                    currentPadMode = currentPadMode + 1;
-                } else {
-                    currentPadMode = 0;
-                }
-
-                switch (currentPadMode) {
-                case 0: { // hotcue
-                    NumarkMixtrackGo.led.setModeStemsDim(deckIndex);
-                    NumarkMixtrackGo.led.setModeHotcueBright(deckIndex);
-
-                    for (let i = 1; i <= 4; i++) {
-                        const hotCueStatus = engine.getValue(group, `hotcue_${i}_status`);
-                        if (hotCueStatus === 0) {
-                            NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
-                        } else { //status = 1 or 2
-                            NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
-                        }
-                    }
-                }
-                    break;
-                case 1: // loops
-                    NumarkMixtrackGo.led.setModeHotcueDim(deckIndex);
-                    NumarkMixtrackGo.led.setModeLoopsBright(deckIndex);
-
-                    NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
-                    break;
-                case 2: // fx
-                    NumarkMixtrackGo.led.setModeSamplerBright(deckIndex);
-
-                    NumarkMixtrackGo.led.setAllPadsDim(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
-                    break;
-                case 3: // sampler
-                    NumarkMixtrackGo.led.setModeLoopsDim(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-
-                    for (let i = 1; i <= 4; i++) {
-                        if (engine.getValue(`[Sampler${i}]`, "track_loaded") === 1) {
-                            NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftBright(i, deckIndex);
-                        } else {
-                            NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                            NumarkMixtrackGo.led.setPadShiftOff(i, deckIndex);
-                        }
-                    }
-                    break;
-                case 4: // stems
-                    NumarkMixtrackGo.led.setModeSamplerDim(deckIndex);
-                    NumarkMixtrackGo.led.setModeStemsBright(deckIndex);
-
-                    NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-                    NumarkMixtrackGo.led.setAllPadsShiftOff(deckIndex);
-
-                    if (engine.getValue(group, "stem_count") > 0) {
-                        isStemsTrackLoaded = true;
-                        for (let i = 1; i <= 4; i++) {
-                            if (engine.getValue(`[Channel${deckNumber}_Stem${i}]`, "mute") === 0) {
-                                NumarkMixtrackGo.led.setPadBright(i, deckIndex);
-                            } else {
-                                NumarkMixtrackGo.led.setPadOff(i, deckIndex);
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-    });//mode end
-
-    this.jogWheel = new components.JogWheelBasic({
-        wheelResolution: 242, // ticks per full revolution (Mixtrack Go has 242 approximately)
-        alpha: 1/8, // default
-        beta: this.alpha/32, // optional, default as is, here for further tuning if necessary
-        rpm: 33 + 1/3, //optional, default as is, here for further tuning if necessary
-        group: group,
-        vinylMode: isVinylModeInitiallyActivated,
-        //Overriding inputWheel to tune values according to user settings
-        inputWheel: function(_channel, _control, value, _status, _group) {
-            if (!this.deck) {
+/**
+ * LOAD gestures: single press loads, double press clones, long press ejects.
+ * @param {MixxxEngine} engine
+ * @param {{cancelAutoNext: () => void, load: () => void, clone: () => void, eject: () => void}} actions
+ */
+function createLoadGesture(engine, actions) {
+    const hold = createTimer(engine);
+    const tap = createTimer(engine);
+    let held = false;
+    let longPress = false;
+    let doublePress = false;
+    return {
+        stop: function() {
+            hold.stop();
+            tap.stop();
+            held = false;
+        },
+        input: function(_channel, _control, value, status) {
+            const pressed = isNoteOn(status) && value > 0;
+            if (pressed === held) return;
+            held = pressed;
+            if (pressed) {
+                actions.cancelAutoNext();
+                longPress = false;
+                doublePress = tap.isRunning();
+                tap.stop();
+                hold.once(1000, () => {
+                    longPress = true;
+                    actions.eject();
+                });
                 return;
             }
+            hold.stop();
+            if (longPress) return;
+            if (doublePress) actions.clone();
+            else tap.once(300, actions.load);
+        }
+    };
+}
 
-            let pitchBendValue;
-            let scratchValue;
-            if (value === 127) {
-                if (engine.getValue(group, "play") === 0) {
-                    scratchValue = -1 * stripSearchSpeedSetting;
-                } else {
-                    scratchValue = -1;
-                }
-                pitchBendValue = -1;
-            } else { // value === 0x01
-                if (engine.getValue(group, "play") === 0) {
-                    scratchValue = 1 * stripSearchSpeedSetting;
-                } else {
-                    scratchValue = 1;
-                }
-                pitchBendValue = 1;
-            }
+// ---------------------------------------------------------------------------
+// Deck parts: each factory owns one responsibility and its own state
+// ---------------------------------------------------------------------------
 
-            if (engine.isScratching(this.deck)) {
-                engine.scratchTick(this.deck, scratchValue);
-            } else {
-                this.inSetValue(pitchBendValue);
+/**
+ * Identity of one deck, shared by its parts.
+ * @typedef {object} DeckContext
+ * @property {DeckIndex} index
+ * @property {number} number Mixxx deck number, 1 or 2
+ * @property {DeckGroup} group
+ * @property {number} otherNumber
+ * @property {DeckGroup} otherGroup
+ */
 
-            }
+/**
+ * @param {DeckIndex} index
+ * @returns {DeckContext}
+ */
+const createDeckContext = index => ({
+    index, number: index + 1, group: DECK_GROUPS[index],
+    otherNumber: 2 - index, otherGroup: DECK_GROUPS[1 - index],
+});
+
+/**
+ * Button that acts only when pressed.
+ * @param {() => void} action
+ */
+const createPressButton = action => new components.Button({
+    input: function(_channel, _control, value) {
+        if (value === MIDI_MAX) action();
+    }
+});
+
+/**
+ * Fade the channel volume on Play/Pause. The volume fader is automated temporarily. Its prior
+ * value is restored after the fade, because the physical fader is not motorized.
+ * @param {MixxxEngine} engine
+ * @param {DeckGroup} group
+ * @param {number} durationMs
+ */
+function createVolumeFade(engine, group, durationMs) {
+    const intervalMs = 25;
+    const steps = Math.ceil(durationMs / intervalMs);
+    const timer = createTimer(engine);
+    /** @type {number | null} */
+    let normalVolume = null;
+    return {
+        /** @type {"in" | "out" | null} */
+        direction: null,
+        pause: timer.stop,
+        cancel: function() {
+            timer.stop();
+            if (normalVolume !== null) engine.setValue(group, "volume", normalVolume);
+            normalVolume = null;
+            this.direction = null;
         },
-        // Overriding inputTouch because we don't want to have scratching disabled
-        // in the engine when a track is not playing, regardless of the state of this.vinylMode.
-        // The reason is a clear input latency while moving the playhead throughout the waveform
-        // with the jogwheel when the track is not playing, caused by this.inSetValue which is
-        // adequate for pitch bending but not as responsive as with scratchEnable
-        inputTouch: function(channel, control, value, status, _group) {
-            if (!this.deck) {
+        // A second press reverses a fade rather than causing an abrupt cut.
+        toggle: function() {
+            const playing = engine.getValue(group, "play") === 1;
+            const starting = this.direction ? this.direction === "out" : !playing;
+            const volume = engine.getValue(group, "volume");
+            timer.stop();
+            if (normalVolume === null) normalVolume = volume;
+            this.direction = starting ? "in" : "out";
+            const from = starting && !playing ? 0 : volume;
+            const to = starting ? normalVolume : 0;
+            if (starting && !playing) {
+                engine.setValue(group, "volume", 0);
+                engine.setValue(group, "play", 1);
+            }
+            const finish = () => {
+                timer.stop();
+                if (!starting) engine.setValue(group, "play", 0);
+                this.cancel();
+            };
+            if (durationMs === 0) {
+                finish();
                 return;
             }
+            let step = 0;
+            timer.every(intervalMs, () => {
+                const progress = Math.min(1, ++step / steps);
+                engine.setValue(group, "volume", from + (to - from) * progress);
+                if (progress === 1) finish();
+            });
+        },
+    };
+}
 
-            if (this.isPress(channel, control, value, status)) {
-                if (engine.getValue(group, "play") === 0 || this.vinylMode) {
-                    engine.scratchEnable(this.deck,
-                        this.wheelResolution,
-                        this.rpm,
-                        this.alpha,
-                        this.beta);
-                }
+/**
+ * Start, stop and protect one deck.
+ * @param {DeckContext} deck
+ */
+function createTransport(deck) {
+    const {group, number} = deck;
+    const loadWait = createTimer(engine);
+    const phaseConfirm = createTimer(engine);
+    // Only a deck that joins a playing deck may be moved; the deck already heard must not jump.
+    let startedIntoMix = false;
+    let previousPlayState = engine.getValue(group, "play");
+
+    const fade = createVolumeFade(engine, group, settings.playFadeDurationSeconds * 1000);
+    const vinyl = createVinylTransport(engine, group, settings.vinylTransportSeconds * 1000,
+        () => { if (startedIntoMix) NumarkMixtrackGo.smartSync.confirmPhase(deck.index); });
+    const motion = settings.vinylTransportEnabled ? vinyl : fade;
+
+    const isPlaying = () => engine.getValue(group, "play") === 1;
+    // The deck stands on the CUE point or a hotcue, within 50 ms.
+    const isAtCue = () => {
+        const samples = engine.getValue(group, "track_samples");
+        if (samples <= 0) return false;
+        const position = engine.getValue(group, "playposition") * samples;
+        const tolerance = 0.05 * 2 * engine.getValue(group, "track_samplerate");
+        const cues = [engine.getValue(group, "cue_point"), ...PAD_NUMBERS
+            .filter(pad => engine.getValue(group, `hotcue_${pad}_status`) !== 0)
+            .map(pad => engine.getValue(group, `hotcue_${pad}_position`))];
+        return cues.some(cue => cue >= 0 && Math.abs(position - cue) <= tolerance);
+    };
+    const startsInstantly = () => settings.instantStartFromCue && isAtCue();
+    const isProtected = () => settings.hardActiveDeckLock && !isMonitorDeck(group) && isPlaying();
+    const autoNext = () => NumarkMixtrackGo.autoNext.decks[number];
+    const suppressAutoNext = () => {
+        if (autoNext()) autoNext().suppress();
+    };
+    const stopScratch = () => {
+        if (engine.isScratching(number)) engine.scratchDisable(number, false);
+    };
+    // Stop immediately and end every transition that could restart or mute the deck.
+    const stop = () => {
+        loadWait.stop();
+        suppressAutoNext();
+        vinyl.cancel();
+        fade.cancel();
+        stopScratch();
+        engine.setValue(group, "play", 0);
+    };
+
+    const playConnection = engine.makeConnection(group, "play", () => {
+        const playing = engine.getValue(group, "play");
+        if (playing !== previousPlayState) {
+            previousPlayState = playing;
+            phaseConfirm.stop();
+            startedIntoMix = playing === 1 && engine.getValue(deck.otherGroup, "play") === 1;
+            if (playing === 1) {
+                NumarkMixtrackGo.smartSync.deckStarted(deck.index);
+                if (startedIntoMix) phaseConfirm.once(PHASE_CONFIRM_MS, () => {
+                    // Vinyl Start confirms the phase itself when the ramp ends.
+                    if (vinyl.direction !== "in") NumarkMixtrackGo.smartSync.confirmPhase(deck.index);
+                });
             } else {
-                engine.scratchDisable(this.deck);
+                NumarkMixtrackGo.handoff.deckStopped(deck.index, NumarkMixtrackGo.crossFader.activePadDeck);
             }
+        }
+        if (playing !== 1) {
+            NumarkMixtrackGo.led.set("play", "dim", deck.index);
+            // If play stops and Fade FX is on, the effects need to be reset (same on Serato).
+            if (isFadeFxOn) resetFadeFxFilters();
+        }
+    });
+
+    return {
+        loadWait, isPlaying, isProtected, stop, suppressAutoNext,
+        refreshLed: () => playConnection.trigger(),
+        cancelVinyl: () => vinyl.cancel(),
+        cancelAutoNext: () => {
+            if (autoNext()) autoNext().cancelPending();
+        },
+        // The crossfader already fades the deck in, so start at full volume.
+        autoStart: () => {
+            if (isPlaying()) return;
+            loadWait.stop();
+            if (autoNext()) {
+                autoNext().cancelPending();
+                autoNext().inhibitManualStop = false;
+            }
+            // Seek before starting, so that Vinyl Start ramps up from Hot Cue 1 too.
+            const fromHotcue = settings.autoPlayFromFirstHotcue && engine.getValue(group, "hotcue_1_status") !== 0;
+            if (fromHotcue) pulseControl(group, "hotcue_1_goto");
+            const instant = settings.instantStartFromCue && (fromHotcue || isAtCue());
+            if (settings.vinylTransportEnabled && !instant) vinyl.toggle();
+            else engine.setValue(group, "play", 1);
+        },
+        toggle: () => {
+            if (isProtected()) return;
+            loadWait.stop();
+            const starting = motion.direction ? motion.direction === "out" : !isPlaying();
+            if (autoNext()) {
+                autoNext().cancelPending();
+                autoNext().inhibitManualStop = !starting;
+            }
+            if (starting && !motion.direction && startsInstantly()) {
+                engine.setValue(group, "play", 1);
+                return;
+            }
+            motion.toggle();
+        },
+        stopAndRewind: () => {
+            if (!isMonitorDeck(group) || engine.getValue(group, "track_loaded") !== 1) return;
+            stop();
+            engine.setValue(group, "playposition", 0);
+        },
+        stopForMonitor: () => {
+            if (engine.getValue(group, "track_loaded") !== 1 || !isPlaying()) return;
+            vinyl.cancel();
+            engine.setValue(group, "scratch2_enable", 0);
+            engine.setValue(group, "scratch2", 0);
+            stop();
+        },
+        // Restore the volume only after the deck has stopped, so that it is not heard again.
+        stopForLoad: () => {
+            fade.pause();
+            vinyl.cancel();
+            engine.setValue(group, "play", 0);
+            fade.cancel();
+        },
+        protect: () => {
+            stopScratch();
+            if (!isProtected()) return;
+            if (fade.direction === "out") fade.cancel();
+            if (vinyl.direction === "out") vinyl.cancel();
+        },
+        // Touching the platter must not cancel an in-progress Vinyl Stop.
+        // Complete the stop immediately; otherwise cancel() would leave playback running.
+        platterTouched: () => vinyl.cancel(vinyl.direction === "out"),
+        shutdown: () => {
+            fade.cancel();
+            phaseConfirm.stop();
+            loadWait.stop();
+            vinyl.cancel();
+        },
+    };
+}
+
+/**
+ * PLAY gestures: press toggles, double press rewinds the monitor deck, and a long press
+ * stops a protected deck.
+ * @param {DeckContext} deck
+ * @param {ReturnType<typeof createTransport>} transport
+ */
+function createPlayButton(deck, transport) {
+    const tap = createTimer(engine);
+    const hold = createTimer(engine);
+    let held = false;
+    return new components.Button({
+        cancelTap: tap.stop,
+        togglePlayback: transport.toggle,
+        stop: () => {
+            tap.stop();
+            hold.stop();
+            held = false;
+        },
+        input: function(_channel, _control, value) {
+            if (value !== MIDI_MAX) {
+                held = false;
+                hold.stop();
+                return;
+            }
+            if (held) return;
+            held = true;
+            if (transport.isProtected()) {
+                hold.once(PLAY_HOLD_STOP_MS, () => {
+                    if (held && transport.isProtected()) transport.stop();
+                });
+                return;
+            }
+            if (settings.monitorDeckDoubleTapRewind && isMonitorDeck(deck.group)) {
+                if (tap.isRunning()) {
+                    tap.stop();
+                    transport.stopAndRewind();
+                    return;
+                }
+                // Act on the first press immediately; the timer only keeps
+                // the double-press window open.
+                tap.once(300, () => {});
+            }
+            transport.toggle();
         },
     });
+}
 
-    this.filterLowPot = new components.Pot({
-        input: function(_channel, _control, value) {
-            const newValue = Math.round(script.absoluteLin(value, 0, 1, 0, 127) * 100) / 100;
+/**
+ * Load, clone or eject a track. A playing deck is stopped first, and only if it is hidden.
+ * @param {DeckContext} deck
+ * @param {ReturnType<typeof createTransport>} transport
+ */
+function createTrackLoader(deck, transport) {
+    const {group, otherGroup} = deck;
+    const log = message => console.log("Mixtrack Go LOAD " + group + ": " + message);
+    const isLoaded = deckGroup => engine.getValue(deckGroup, "track_loaded") === 1;
 
-            if (filterLowSwitch === 0) {
-                // Filter - since this will use QuickEffectRack1, the effect is whatever the user has set
-                // Setting the filter programmatically is a bad idea because whatever is set, if it's parameters where modified,
-                // they'd be reset if filter was set programmatically and the sound could change drastically.
-                engine.setValue(`[QuickEffectRack1_[Channel${deckNumber}]]`, "super1", newValue);
+    // This is a LOAD gesture policy, not a guarantee of acoustic silence: the crossfader must
+    // be at least 10% of the distance from the center to the edge on the other deck's side.
+    const isHidden = () => {
+        const effective = effectiveCrossfader();
+        const hiddenSide = effective <= -0.1 ? 2 : effective >= 0.1 ? 0 : null;
+        return isMonitorDeck(group) && hiddenSide !== null &&
+            engine.getValue(group, "orientation") === hiddenSide &&
+            engine.getValue(otherGroup, "orientation") === 2 - hiddenSide;
+    };
+
+    /** @param {() => void} action Replaces the track; the deck must be stopped. */
+    const replaceTrack = action => {
+        transport.cancelVinyl();
+        NumarkMixtrackGo.mainTrackHighlight.beforeReplace(group);
+        action();
+    };
+
+    /**
+     * @param {string} name Used in the log
+     * @param {() => void} action
+     * @param {{canRun?: () => boolean, allowPlaying?: boolean}} [options]
+     */
+    const request = (name, action, {canRun = () => true, allowPlaying = true} = {}) => {
+        if (!canRun()) return;
+        const run = () => {
+            if (canRun()) replaceTrack(action);
+        };
+        transport.loadWait.stop();
+        if (engine.getValue(group, "play") === 0) {
+            run();
+            return;
+        }
+        if (!allowPlaying || !isHidden()) {
+            log(`${name} blocked: the deck is playing, crossfader=${engine.getValue("[Master]", "crossfader")}`);
+            return;
+        }
+        transport.suppressAutoNext();
+        transport.stopForLoad();
+
+        // The library rejects loads into playing decks. Always allow the
+        // asynchronous stop to reach the engine before triggering a replacement.
+        // Abort if the deck is no longer classified as inactive or does not stop within 500 ms.
+        const waitForStop = attemptsLeft => transport.loadWait.once(50, () => {
+            if (!isHidden()) {
+                log(`${name} cancelled: crossfader moved`);
+                return;
+            }
+            transport.suppressAutoNext();
+            if (engine.getValue(group, "play") === 0) {
+                log(`${name}: inactive deck stopped, executing`);
+                run();
+            } else if (attemptsLeft > 1) {
+                waitForStop(attemptsLeft - 1);
             } else {
-                // Low
-                // warning [Main] "EffectParameter(Low)" WARNING: Value was outside of limits, clamped.
-                // getting this warning when script.absoluteLin returns 1
-                engine.setParameter(`[EqualizerRack1_[Channel${deckNumber}]_Effect1]`, "parameter1", newValue);
+                log(`${name} cancelled: deck did not stop`);
+            }
+        });
+        waitForStop(10);
+    };
+
+    return {
+        replaceTrack,
+        load: () => request("load", () => script.triggerControl(group, "LoadSelectedTrack")),
+        // The native clone command takes the source deck number, not a generic button value.
+        clone: () => request("clone", () => engine.setValue(group, "CloneFromDeck", deck.otherNumber),
+            {canRun: () => isLoaded(otherGroup)}),
+        eject: () => request("eject", () => script.triggerControl(group, "eject"),
+            {canRun: () => isLoaded(group), allowPlaying: settings.allowEjectPlayingHiddenDeck}),
+    };
+}
+
+/**
+ * Cue buttons of one deck.
+ * @param {DeckContext} deck
+ * @param {ReturnType<typeof createTransport>} transport
+ */
+function createCueButtons(deck, transport) {
+    const {group} = deck;
+    const cueSet = createTimer(engine);
+    return {
+        stop: cueSet.stop,
+        // Shift + Cue (per Numark/Serato docs): returns the track to its beginning and moves the
+        // cue point there.
+        returnToStart: createPressButton(() => {
+            if (transport.isProtected()) return;
+            pulseControl(group, "start");
+            // The seek needs a moment to be applied before the cue can be set at the new position.
+            cueSet.once(50, () => pulseControl(group, "cue_set"));
+        }),
+        playFromCue: createPressButton(() => {
+            if (!transport.isProtected()) script.triggerControl(group, "cue_gotoandplay");
+        }),
+        cue: new components.Button({
+            input: function(_channel, _control, value) {
+                if (value > 0 && transport.isProtected()) return;
+                engine.setValue(group, "cue_default", value > 0 ? 1 : 0);
+            }
+        }),
+    };
+}
+
+/**
+ * Stem state, mute controls and the ACAPEL/INSTRU buttons.
+ * @param {DeckContext} deck
+ * @param {() => boolean} arePadsShowingStems
+ * @param {(step: number) => void} stepPadMode Select the next (1) or previous (-1) pad mode
+ */
+function createStems(deck, arePadsShowingStems, stepPadMode) {
+    const {group, index} = deck;
+    const led = NumarkMixtrackGo.led;
+    // Mixxx stem order: drums, bass, synths, vocals.
+    const stemGroups = STEM_NUMBERS.map(stem => `[Channel${deck.number}_Stem${stem}]`);
+    let loaded = false;
+
+    const isMuted = stem => engine.getValue(stemGroups[stem - 1], "mute") === 1;
+    const setMuted = (stem, muted) => engine.setValue(stemGroups[stem - 1], "mute", muted ? 1 : 0);
+    const refreshPad = stem => led.setPad(stem, isMuted(stem) ? "off" : "bright", index);
+    const isAcapella = () => isAcapellaMix(STEM_NUMBERS.map(isMuted));
+    const isInstrumental = () => isInstrumentalMix(STEM_NUMBERS.map(isMuted));
+
+    const refreshButtons = () => {
+        /** @type {(active: boolean) => LedLevel} */
+        const level = active => settings.stemsButtonsAsModeKeys ? "dim"
+            : !loaded ? "off" : active ? "bright" : "dim";
+        led.set("acapel", level(isAcapella()), index);
+        led.set("instru", level(isInstrumental()), index);
+    };
+
+    // Undefined in Mixxx before 2.6.
+    const countConnection = engine.makeConnection(group, "stem_count", () => {
+        loaded = engine.getValue(group, "stem_count") > 0;
+        if (arePadsShowingStems()) {
+            if (loaded) STEM_NUMBERS.forEach(refreshPad);
+            else led.setAllPads("off", index);
+        }
+        refreshButtons();
+    });
+    STEM_NUMBERS.forEach(stem => {
+        engine.makeConnection(stemGroups[stem - 1], "mute", () => {
+            if (!loaded) return;
+            if (arePadsShowingStems()) refreshPad(stem);
+            refreshButtons();
+        });
+    });
+
+    // Each button applies its mix, or unmutes the stems if that mix is already active.
+    // As mode keys, INSTRU selects this deck's next pad mode and ACAPEL the previous one.
+    const createMixButton = (modeStep, isActive, mutedStems) => createPressButton(() => {
+        if (settings.stemsButtonsAsModeKeys) {
+            stepPadMode(modeStep);
+            return;
+        }
+        if (!loaded) return;
+        if (isActive()) mutedStems.forEach(stem => setMuted(stem, false));
+        else STEM_NUMBERS.forEach(stem => setMuted(stem, mutedStems.includes(stem)));
+    });
+
+    const refresh = () => {
+        if (countConnection) countConnection.trigger();
+    };
+    return {
+        refresh,
+        /** @param {boolean} trackLoaded */
+        trackChanged: trackLoaded => {
+            loaded = false;
+            if (trackLoaded) refresh();
+        },
+        renderPads: () => {
+            if (engine.getValue(group, "stem_count") <= 0) return;
+            loaded = true;
+            STEM_NUMBERS.forEach(refreshPad);
+        },
+        /** @param {number} stem */
+        toggle: stem => {
+            if (loaded) script.toggleControl(stemGroups[stem - 1], "mute");
+        },
+        acapelButton: createMixButton(-1, isAcapella, [1, 2, 3]),
+        instruButton: createMixButton(1, isInstrumental, [4]),
+    };
+}
+
+/**
+ * @typedef {object} PadBehavior
+ * @property {(padNumber: number, pressed: boolean, shifted: boolean) => void} input
+ * @property {() => void} render Draw all pads when the mode is selected
+ * @property {() => void} [release] End actions that still run when the mode is left
+ */
+
+// Value of hotcue_X_type for saved loops. Moving only their start would change the length.
+const HOTCUE_TYPE_LOOP = 4;
+
+/**
+ * Position for a new hotcue at this moment: the closest beat with Quantize, else the play position.
+ * @param {DeckGroup} group
+ * @returns {number} Position in engine samples
+ */
+function hotcuePositionNow(group) {
+    const beat = engine.getValue(group, "beat_closest");
+    return engine.getValue(group, "quantize") === 1 && beat >= 0 ? beat
+        : engine.getValue(group, "playposition") * engine.getValue(group, "track_samples");
+}
+
+/**
+ * Move a hotcue that exists to a position. Mixxx rejects the very start of the track,
+ * so the first frame becomes the next one.
+ * @param {DeckGroup} group
+ * @param {string} hotcue Control prefix, for example hotcue_1
+ * @param {number} position Position in engine samples
+ */
+function placeHotcue(group, hotcue, position) {
+    engine.setValue(group, `${hotcue}_position`, Math.max(2, position));
+}
+
+/**
+ * Move an existing hotcue to the position of a stopped deck on a double press. The first press
+ * has already jumped to the hotcue, so the position before that jump is remembered.
+ * @param {DeckGroup} group
+ */
+function createHotcueMover(group) {
+    /** @type {number | null} Position in engine samples */
+    let target = null;
+    return {
+        /** @param {string} hotcue Control prefix, for example hotcue_1 */
+        remember: hotcue => {
+            target = null;
+            if (engine.getValue(group, "play") === 1 ||
+                engine.getValue(group, `${hotcue}_type`) === HOTCUE_TYPE_LOOP) return;
+            target = hotcuePositionNow(group);
+        },
+        /**
+         * @param {string} hotcue
+         * @returns {boolean} False when the first press did not find a movable hotcue
+         */
+        move: hotcue => {
+            if (target === null) return false;
+            placeHotcue(group, hotcue, target);
+            // The first press may have started playback.
+            if (engine.getValue(group, "play") === 1) engine.setValue(group, "play", 0);
+            engine.setValue(group, "playposition",
+                clamp(target / engine.getValue(group, "track_samples"), 0, 1));
+            target = null;
+            return true;
+        },
+        forget: () => { target = null; },
+    };
+}
+
+/**
+ * Hot Cue mode, as on the DDJ-FLX4: an empty pad sets a hotcue, Shift + pad deletes it.
+ * On a playing deck a press jumps to the hotcue. On a stopped deck holding the pad plays
+ * from the hotcue, and the release returns to it and stops (Mixxx hotcue_X_activate).
+ * Options: seek only, delete by a long press (then the press starts playback as before),
+ * and a double press on a stopped deck to set or move a hotcue.
+ * @param {DeckContext} deck
+ * @param {() => boolean} isSelected
+ * @returns {PadBehavior & {release: () => void}}
+ */
+function createHotcuePads(deck, isSelected) {
+    const {group, index} = deck;
+    const connections = PAD_NUMBERS.map(pad => {
+        const control = `hotcue_${pad}_status`;
+        return engine.makeConnection(group, control, () => {
+            if (!isSelected()) return;
+            const level = engine.getValue(group, control) === 0 ? "off" : "bright";
+            NumarkMixtrackGo.led.setPad(pad, level, index);
+            NumarkMixtrackGo.led.setPadShift(pad, level, index);
+        });
+    });
+    const holdTimers = PAD_NUMBERS.map(() => createTimer(engine));
+    const doublePressTimers = PAD_NUMBERS.map(() => createTimer(engine));
+    const mover = createHotcueMover(group);
+    /** @type {(number | null)[]} Position of a playing deck at the first press on an empty pad */
+    const firstPressPositions = PAD_NUMBERS.map(() => null);
+    const placeTimers = PAD_NUMBERS.map(() => createTimer(engine));
+    // Pads whose hotcue_X_activate is held, so the release ends a preview.
+    const activated = PAD_NUMBERS.map(() => false);
+    /** @param {number} pad */
+    const deactivate = pad => {
+        if (!activated[pad - 1]) return;
+        activated[pad - 1] = false;
+        engine.setValue(group, `hotcue_${pad}_activate`, 0);
+    };
+    /**
+     * @param {number} pad
+     * @returns {boolean} This is the second of two quick presses on the same pad
+     */
+    const isDoublePress = pad => {
+        const timer = doublePressTimers[pad - 1];
+        const second = timer.isRunning();
+        doublePressTimers.forEach(other => other.stop());
+        if (!second) timer.once(settings.hotcueDoublePressSeconds * 1000, () => {});
+        return second;
+    };
+    return {
+        render: () => connections.forEach(connection => connection.trigger()),
+        release: () => {
+            [...holdTimers, ...doublePressTimers, ...placeTimers].forEach(timer => timer.stop());
+            PAD_NUMBERS.forEach(deactivate);
+        },
+        input: (pad, pressed, shifted) => {
+            const hold = holdTimers[pad - 1];
+            hold.stop();
+            if (!pressed) {
+                deactivate(pad);
+                return;
+            }
+            const hotcue = `hotcue_${pad}`;
+            const clear = () => pulseControl(group, `${hotcue}_clear`);
+            if (shifted) {
+                doublePressTimers[pad - 1].stop();
+                clear();
+                return;
+            }
+            const status = engine.getValue(group, `${hotcue}_status`);
+            const second = isDoublePress(pad);
+            if (status === 0) {
+                mover.forget();
+                const playing = engine.getValue(group, "play") === 1;
+                const needsDoublePress = playing ? settings.hotcueDoublePressOnPlayingDeck
+                    : settings.hotcueDoublePressOnStoppedDeck;
+                if (needsDoublePress && !second) {
+                    firstPressPositions[pad - 1] = playing ? hotcuePositionNow(group) : null;
+                    return;
+                }
+                // Holding the pad after this must not delete the new hotcue.
+                pulseControl(group, `${hotcue}_set`);
+                const target = needsDoublePress ? firstPressPositions[pad - 1] : null;
+                firstPressPositions[pad - 1] = null;
+                // The playing deck has moved on since the first press, so return the hotcue there.
+                if (target !== null) {
+                    const place = () => {
+                        if (engine.getValue(group, `${hotcue}_status`) !== 0) placeHotcue(group, hotcue, target);
+                    };
+                    place();
+                    placeTimers[pad - 1].once(50, place);
+                }
+                return;
+            }
+            if (settings.hotcueDoublePressOnStoppedDeck) {
+                if (second && mover.move(hotcue)) return;
+                mover.remember(hotcue);
+            }
+            if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
+            if (!settings.hotcueSeekOnly && !settings.hotcueHoldToDelete) {
+                // Mixxx jumps on a playing deck and previews on a stopped one.
+                activated[pad - 1] = true;
+                engine.setValue(group, `${hotcue}_activate`, 1);
+                return;
+            }
+            // Status 2 means that a saved loop is enabled or the hotcue is previewing.
+            if (status === 1) {
+                script.triggerControl(group,
+                    `${hotcue}_${settings.hotcueSeekOnly ? "goto" : "gotoandplay"}`);
             }
         },
-    });
+    };
+}
 
-    this.pflButton = new components.Button({
-        input: function(_channel, _control, value, _status, group) {
-            if (value === 127) {
-                script.toggleControl(group, "pfl");
-                if (engine.getValue(group, "pfl") === 1) {
-                    NumarkMixtrackGo.led.setPflBright(deckIndex);
-                } else {
-                    NumarkMixtrackGo.led.setPflDim(deckIndex);
+/**
+ * Loops mode: press toggles a beat loop. The active loop blinks.
+ * @param {DeckContext} deck
+ * @param {() => boolean} isSelected
+ * @returns {PadBehavior}
+ */
+function createLoopPads(deck, isSelected) {
+    const {group, index} = deck;
+    const led = NumarkMixtrackGo.led;
+    const loopOf = pad => `beatloop_${beatloopPadSizes[pad - 1]}`;
+    const isEnabled = pad => engine.getValue(group, `${loopOf(pad)}_enabled`) === 1;
+    PAD_NUMBERS.forEach(pad => {
+        engine.makeConnection("[App]", "indicator_500ms", () => {
+            if (!isSelected()) return;
+            const lit = isEnabled(pad) && engine.getValue("[App]", "indicator_500ms") === 1;
+            led.setPad(pad, lit ? "bright" : "off", index);
+        });
+    });
+    return {
+        render: () => {
+            led.setAllPads("off", index);
+            led.setAllPadsShift("off", index);
+        },
+        input: (pad, pressed) => {
+            if (!pressed) return;
+            engine.setValue(group, `${loopOf(pad)}_toggle`, 1);
+            // Show the result now: the blink connection can take up to 500 ms.
+            led.setAllPads("off", index);
+            led.setPad(pad, isEnabled(pad) ? "bright" : "off", index);
+        },
+    };
+}
+
+/**
+ * FX mode: effects (pads 1 to 3) and the beat loop roll (pad 4) work while a pad is held.
+ * @param {DeckContext} deck
+ * @param {() => boolean} isSelected
+ * @returns {PadBehavior & {release: () => void}}
+ */
+function createFxPads(deck, isSelected) {
+    const {group, index} = deck;
+    const led = NumarkMixtrackGo.led;
+    const enableControl = `group_${group}_enable`;
+    const unitOf = pad => `[EffectRack1_EffectUnit${pad}]`;
+    const loadTimers = PAD_NUMBERS.map(() => createTimer(engine));
+
+    const followControl = (pad, controlGroup, control) =>
+        engine.makeConnection(controlGroup, control, () => {
+            if (!isSelected()) return;
+            led.setPad(pad, engine.getValue(controlGroup, control) === 1 ? "bright" : "dim", index);
+        });
+    FX_PAD_PRESETS.forEach((_preset, i) => followControl(i + 1, unitOf(i + 1), enableControl));
+    followControl(4, group, beatloopRollControl);
+
+    return {
+        render: () => {
+            led.setAllPads("dim", index);
+            led.setAllPadsShift("off", index);
+        },
+        release: () => loadTimers.forEach(timer => timer.stop()),
+        input: (pad, pressed) => {
+            const loadTimer = loadTimers[pad - 1];
+            if (!pressed) loadTimer.stop();
+            const preset = FX_PAD_PRESETS[pad - 1];
+            if (!preset) {
+                engine.setValue(group, beatloopRollControl, pressed ? 1 : 0);
+                return;
+            }
+            const unit = unitOf(pad);
+            const effect = `[EffectRack1_EffectUnit${pad}_Effect1]`;
+            const enable = () => {
+                engine.setValue(effect, "enabled", 1);
+                engine.setValue(unit, enableControl, 1);
+            };
+            if (!pressed) {
+                engine.setValue(unit, enableControl, 0);
+            } else if (engine.getValue(effect, "loaded") !== 0) {
+                enable();
+            } else {
+                for (let i = 0; i <= preset.effectIndex; i++) {
+                    engine.setValue(effect, "next_effect", 1);
                 }
+                // The effect needs time to load before its parameters can be set.
+                loadTimer.once(200, () => {
+                    engine.setValue(effect, "meta", preset.meta);
+                    engine.setValue(unit, "mix", preset.mix);
+                    enable();
+                });
             }
-        }
+        },
+    };
+}
+
+/**
+ * Sampler mode: a short press retriggers the sample with Beat Sync. A long press or Shift
+ * stops it. The left deck uses samplers 1 to 4 and the right deck 5 to 8.
+ * @param {DeckContext} deck
+ * @param {() => boolean} isSelected
+ * @returns {PadBehavior & {release: () => void}}
+ */
+function createSamplerPads(deck, isSelected) {
+    const {index} = deck;
+    const led = NumarkMixtrackGo.led;
+    const samplerOf = pad => `[Sampler${samplerSlot(index, pad, settings.samplerEightSlots)}]`;
+    const isLoaded = pad => engine.getValue(samplerOf(pad), "track_loaded") === 1;
+    const presses = PAD_NUMBERS.map(() => ({held: false, longPress: false, timer: createTimer(engine)}));
+
+    const releasePress = press => {
+        press.timer.stop();
+        press.held = false;
+        press.longPress = false;
+    };
+    const refreshPad = pad => {
+        const level = isLoaded(pad) ? "bright" : "off";
+        led.setPad(pad, level, index);
+        led.setPadShift(pad, level, index);
+    };
+    PAD_NUMBERS.forEach(pad => {
+        engine.makeConnection(samplerOf(pad), "track_loaded", () => {
+            if (isSelected()) refreshPad(pad);
+        });
+        engine.makeConnection("[App]", "indicator_500ms", () => {
+            if (!isSelected() || !isLoaded(pad)) return;
+            const blinkedOff = engine.getValue(samplerOf(pad), "play_indicator") === 1 &&
+                engine.getValue("[App]", "indicator_500ms") !== 1;
+            led.setPad(pad, blinkedOff ? "dim" : "bright", index);
+        });
     });
 
-    this.acapelButton = new components.Button({
-        input: function(_channel, _control, value) {
-            if (value === 127) {
-                if (isStemsTrackLoaded) {
-                    if (engine.getValue(drumsStemGroup, "mute") === 1 &&
-                    engine.getValue(bassStemGroup, "mute") === 1 &&
-                    engine.getValue(synthsStemGroup, "mute") === 1 &&
-                    engine.getValue(voiceStemGroup, "mute") === 0) {
+    return {
+        render: () => {
+            led.setAllPads("off", index);
+            PAD_NUMBERS.forEach(refreshPad);
+        },
+        release: () => presses.forEach(releasePress),
+        input: (pad, pressed, shifted) => {
+            const sampler = samplerOf(pad);
+            const press = presses[pad - 1];
+            if (shifted) {
+                if (!pressed) return;
+                releasePress(press);
+                // The original mapping unloaded the sample; this mapping stops it by default.
+                if (settings.samplerPadsLoadAndEject) pulseControl(sampler, "eject");
+                else script.triggerControl(sampler, "stop");
+                return;
+            }
+            if (pressed && settings.samplerPadsLoadAndEject && !isLoaded(pad)) {
+                pulseControl(sampler, "LoadSelectedTrack");
+                return;
+            }
+            if (pressed) {
+                if (press.held) return;
+                press.held = true;
+                press.timer.once(1000, () => {
+                    press.longPress = true;
+                    if (engine.getValue(sampler, "play") === 1) script.triggerControl(sampler, "stop");
+                });
+                return;
+            }
+            if (!press.held) return;
+            const wasLongPress = press.longPress;
+            releasePress(press);
+            if (!wasLongPress && isLoaded(pad)) {
+                engine.setValue(sampler, "start_play", 1);
+                script.triggerControl(sampler, "beatsync");
+            }
+        },
+    };
+}
 
-                        engine.setValue(drumsStemGroup, "mute", 0);
-                        engine.setValue(bassStemGroup, "mute", 0);
-                        engine.setValue(synthsStemGroup, "mute", 0);
-                    } else {
-                        engine.setValue(drumsStemGroup, "mute", 1);
-                        engine.setValue(bassStemGroup, "mute", 1);
-                        engine.setValue(synthsStemGroup, "mute", 1);
-                        engine.setValue(voiceStemGroup, "mute", 0);
-                    }
+/**
+ * Performance pads: selects the mode and passes each press to its behavior.
+ * @param {DeckContext} deck
+ */
+function createPadBank(deck) {
+    const {group, index} = deck;
+    const led = NumarkMixtrackGo.led;
+    /** @type {number} */
+    let mode = PadMode.HOTCUE;
+    const isMode = candidate => () => mode === candidate;
+
+    const refreshModeLeds = () => {
+        const controls = ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"];
+        modeLedStates(mode).forEach((active, i) => led.set(controls[i], active ? "bright" : "dim", index));
+    };
+    const stems = createStems(deck, isMode(PadMode.STEMS),
+        step => select((mode + step + PAD_MODE_COUNT) % PAD_MODE_COUNT));
+    const fx = createFxPads(deck, isMode(PadMode.FX));
+    const hotcues = createHotcuePads(deck, isMode(PadMode.HOTCUE));
+    /** @type {Record<number, PadBehavior>} */
+    const behaviors = {
+        [PadMode.HOTCUE]: hotcues,
+        [PadMode.LOOPS]: createLoopPads(deck, isMode(PadMode.LOOPS)),
+        [PadMode.FX]: fx,
+        [PadMode.SAMPLER]: createSamplerPads(deck, isMode(PadMode.SAMPLER)),
+        [PadMode.STEMS]: {
+            render: () => {
+                led.setAllPads("off", index);
+                led.setAllPadsShift("off", index);
+                stems.renderPads();
+            },
+            input: (pad, pressed) => {
+                if (pressed) stems.toggle(pad);
+            },
+        },
+    };
+    const modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
+
+    const select = next => {
+        const previous = behaviors[mode];
+        // A pending effect must still finish loading if only the mode changes.
+        if (next !== mode && previous !== fx && previous.release) previous.release();
+        mode = next;
+        behaviors[mode].render();
+        refreshModeLeds();
+    };
+
+    return {
+        stems, select, refreshModeLeds, modeLedRefresh,
+        reset: () => select(PadMode.HOTCUE),
+        isHotcueMode: isMode(PadMode.HOTCUE),
+        refreshHotcues: hotcues.render,
+        releaseHotcues: hotcues.release,
+        clearEffects: () => {
+            fx.release();
+            PAD_NUMBERS.forEach(unit =>
+                engine.setValue(`[EffectRack1_EffectUnit${unit}]`, `group_${group}_enable`, 0));
+            engine.setValue(group, beatloopRollControl, 0);
+            if (engine.getValue(group, "loop_enabled")) engine.setValue(group, "loop_enabled", 0);
+        },
+        shutdown: () => {
+            modeLedRefresh.stop();
+            Object.values(behaviors).forEach(behavior => {
+                if (behavior.release) behavior.release();
+            });
+        },
+        // Change pad mode only while the opposite deck's Shift is held.
+        modeButton: new components.Button({
+            input: (_channel, _control, value, status) => {
+                if (isNoteOn(status) && value === MIDI_MAX &&
+                    (!settings.padModeNeedsOppositeShift || NumarkMixtrackGo.modeShiftHeld[1 - index])) {
+                    select((mode + 1) % PAD_MODE_COUNT);
                 }
+                // Reassert the actual mode even if this press was only used as Shift.
+                refreshModeLeds();
             }
-        }
-    });
-
-    this.instruButton = new components.Button({
-        input: function(_channel, _control, value) {
-            if (value === 127) {
-                if (isStemsTrackLoaded) {
-                    if (engine.getValue(drumsStemGroup, "mute") === 0 &&
-                    engine.getValue(bassStemGroup, "mute") === 0 &&
-                    engine.getValue(synthsStemGroup, "mute") === 0 &&
-                    engine.getValue(voiceStemGroup, "mute") === 1) {
-                        engine.setValue(voiceStemGroup, "mute", 0);
-                    } else {
-                        engine.setValue(drumsStemGroup, "mute", 0);
-                        engine.setValue(bassStemGroup, "mute", 0);
-                        engine.setValue(synthsStemGroup, "mute", 0);
-                        engine.setValue(voiceStemGroup, "mute", 1);
-                    }
-                }
-            }
-        }
-    });
-
-    this.cueGoToAndPlayDoubleTapButton = new components.Button({
-        timerFinished: true,
-        timerId: 0,
-        input: function(_channel, _control, value) {
-            if (value === 127) {
-                if (this.timerFinished) {
-                    this.timerFinished = false;
-                    script.triggerControl(group, "cue_gotoandplay");
-                    this.timerId = engine.beginTimer(300, () => {
-                        this.timerFinished = true;
-                    }, true);
-                } else {
-                    this.timerFinished = true;
-                    engine.stopTimer(this.timerId);
-                    engine.setValue("[Playlist]", "SelectTrackKnob", -1);
-                    // load previous track and cue go to and play
-                    script.triggerControl(group, "LoadSelectedTrackAndPlay");
-                }
-            }
-        }
-    });
-
-    this.playCueGoToAndPlayButton = new components.Button({
-        input: function(_channel, _control, value) {
-            if (value === 127) {
-                script.triggerControl(group, "cue_gotoandplay");
-            }
-        }
-    });
-
-    this.pads = [];
-    for (let i = 0; i < 4; i++) {
-        this.pads[i] = new components.Button({
-            padNumber: i+1,
-            hotcueStatusControl: `hotcue_${(i+1)}_status`,
-            hotcueSetControl: `hotcue_${(i+1)}_set`,
-            hotcueGoToAndPlayControl: `hotcue_${(i+1)}_gotoandplay`,
-            hotcueClearControl: `hotcue_${(i+1)}_clear`,
-            effectUnitGroup: `[EffectRack1_EffectUnit${(i+1)}]`,
-            effectUnitEffect1Group: `[EffectRack1_EffectUnit${(i+1)}_Effect1]`,
-            effectEnableControl: `group_${group}_enable`,
-            samplerGroup: `[Sampler${(i+1)}]`,
-            stemGroup: `[Channel${deckNumber}_Stem${(i+1)}]`,
-
+        }),
+        pads: PAD_NUMBERS.map(pad => new components.Button({
             input: function(_channel, control, value) {
-                switch (currentPadMode) {
-                case 0: // hotcue
-                    if (value === 127) {
-                        if (control === 0x14 || control === 0x15 || control === 0x16 || control === 0x17) {
-                            if (engine.getValue(group, this.hotcueStatusControl) === 0) {
-                                engine.setValue(group, this.hotcueSetControl, 1);
-                            } else if (engine.getValue(group, this.hotcueStatusControl) === 1) {
-                                engine.setValue(group, this.hotcueGoToAndPlayControl, 1);
-                            } else { //status = 2
-                                //Hotcue X is active (saved loop is enabled or hotcue is previewing)
-                                console.log("ignoring hotcue status 2");
-                            }
-                        } else { //control = 0x1C or 0x1D or 0x1E or 0x1F
-                            engine.setValue(group, this.hotcueClearControl, 1);
-                        }
-                    }
-                    break;
-                case 1: // loops
-                    if (value === 127) {
-                        engine.setValue(group, `beatloop_${beatloopPadSizes[this.padNumber - 1]}_toggle`, 1);
-                        // to speed up the feedback from cliking the button since engine.connection may take up to 500ms
-                        NumarkMixtrackGo.led.setAllPadsOff(deckIndex);
-                        if (engine.getValue(group, `beatloop_${beatloopPadSizes[this.padNumber - 1]}_enabled`) === 1) {
-                            NumarkMixtrackGo.led.setPadBright(this.padNumber, deckIndex);
-                        } else {
-                            NumarkMixtrackGo.led.setPadOff(this.padNumber, deckIndex);
-                        }
-                    }
-                    break;
-                case 2: // fx - if effect unit not loaded sets some fx and waits 200ms to set params on some
-                    if (value === 127) {
-                        if (this.padNumber < 4) {
-                            if (engine.getValue(this.effectUnitEffect1Group, "loaded") === 0) {
-                                if (this.padNumber === 1) {
-                                    for (let i = 0; i <= echoEffectIndex; i++) {
-                                        engine.setValue(this.effectUnitEffect1Group, "next_effect", 1);
-                                    }
-                                    engine.beginTimer(200, () => {
-                                        engine.setValue(this.effectUnitEffect1Group, "meta", 0.5);
-                                        engine.setValue(this.effectUnitGroup, "mix", 0.5);
-                                        engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
-                                        engine.setValue(this.effectUnitGroup, this.effectEnableControl, 1);
-                                    }, true);
-                                } else if (this.padNumber === 2) {
-                                    for (let i = 0; i <= flangerEffectIndex; i++) {
-                                        engine.setValue(this.effectUnitEffect1Group, "next_effect", 1);
-                                    }
-                                    engine.beginTimer(200, () => {
-                                        engine.setValue(this.effectUnitEffect1Group, "meta", 1.0);
-                                        engine.setValue(this.effectUnitGroup, "mix", 0.75);
-                                        engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
-                                        engine.setValue(this.effectUnitGroup, this.effectEnableControl, 1);
-                                    }, true);
-                                } else { // padnumber = 3
-                                    for (let i = 0; i <= reverbEffectIndex; i++) {
-                                        engine.setValue(this.effectUnitEffect1Group, "next_effect", 1);
-                                    }
-                                    engine.beginTimer(200, () => {
-                                        engine.setValue(this.effectUnitEffect1Group, "meta", 0.7);
-                                        engine.setValue(this.effectUnitGroup, "mix", 0.5);
-                                        engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
-                                        engine.setValue(this.effectUnitGroup, this.effectEnableControl, 1);
-                                    }, true);
-                                }
-                            } else { // the effect unit was loaded
-                                engine.setValue(this.effectUnitEffect1Group, "enabled", 1);
-                                engine.setValue(this.effectUnitGroup, this.effectEnableControl, 1);
-                            }
-                        } else { // pad 4 action
-                            engine.setValue(group, beatloopRollControl, 1);
-                        }
-                    } else { // pad released
-                        if (this.padNumber < 4) {
-                            engine.setValue(this.effectUnitGroup, this.effectEnableControl, 0);
-                        } else {
-                            engine.setValue(group, beatloopRollControl, 0);
-                        }
-                    }
-                    break;
-                case 3:
-                    if (value === 127) {
-                        if (control === 0x14 || control === 0x15 || control === 0x16 || control === 0x17) {
-                            if (engine.getValue(this.samplerGroup, "track_loaded") === 0) {
-                                engine.setValue(this.samplerGroup, "LoadSelectedTrack", 1);
-
-                            } else {
-                                engine.setValue(this.samplerGroup, "cue_gotoandplay", 1);
-                            }
-                        } else { // control = 0x1C or 0x1D or 0x1E or 0x1F
-                            engine.setValue(this.samplerGroup, "eject", 1);
-                        }
-                    }
-                    break;
-                case 4: // stems
-                    if (value === 127) {
-                        if (isStemsTrackLoaded) {
-                            script.toggleControl(this.stemGroup, "mute");
-                        }
-                    }
-                    break;
-                }
+                const shifted = control !== NumarkMixtrackGo.controls[`pad${pad}`][index][1];
+                behaviors[mode].input(pad, value === MIDI_MAX, shifted);
             }
-        });
-    }// pads end
+        })),
+    };
+}
+
+/**
+ * Jog wheel: scratching, pitch bend and fast scrub.
+ * @param {DeckContext} deck
+ * @param {ReturnType<typeof createTransport>} transport
+ */
+function createJog(deck, transport) {
+    const {group, number} = deck;
+    const isLocked = () => settings.hardActiveDeckLock && !isMonitorDeck(group);
+    return {
+        wheel: new components.JogWheelBasic({
+            wheelResolution: 242, // ticks per full revolution (Mixtrack Go has 242 approximately)
+            alpha: 1 / 8, // default; beta defaults to alpha / 32
+            rpm: 33 + 1 / 3,
+            group: group,
+            deck: number, // required by JogWheelBasic (scratchEnable/scratchTick use the deck number)
+            vinylMode: settings.vinylModeDefaultStateOn,
+            // Overridden to apply the seek speed setting while the deck is stopped.
+            inputWheel: function(_channel, _control, value) {
+                if (isLocked()) return;
+                const direction = value === MIDI_MAX ? -1 : 1;
+                if (engine.isScratching(number)) {
+                    const stopped = engine.getValue(group, "play") === 0;
+                    engine.scratchTick(number, direction * (stopped ? settings.stripSearchSpeed : 1));
+                } else {
+                    // 0.6 is the default sharpness, which keeps the jog wheel's original feel.
+                    this.inSetValue(direction * settings.pitchBendSharpness / 0.6);
+                }
+            },
+            // Overridden to keep scratching enabled on a stopped deck, whatever vinylMode is.
+            // Moving the playhead with inSetValue has a clear input latency: it is adequate
+            // for pitch bending, but not as responsive as scratchEnable.
+            inputTouch: function(channel, control, value, status) {
+                if (!this.isPress(channel, control, value, status)) {
+                    engine.scratchDisable(number);
+                    return;
+                }
+                if (isLocked()) return;
+                transport.platterTouched();
+                if (engine.getValue(group, "play") === 0 || this.vinylMode) {
+                    engine.scratchEnable(number, this.wheelResolution, this.rpm, this.alpha, this.beta);
+                }
+            },
+        }),
+        // Shift + platter: fast scrub through the track
+        shiftScrub: new components.Button({
+            input: function(_channel, _control, value) {
+                const duration = engine.getValue(group, "duration");
+                if (duration <= 0) return;
+                // signed tick count: 0x01.. = clockwise, 0x7F.. = counterclockwise
+                const ticks = value < 0x40 ? value : value - 0x80;
+                const position = engine.getValue(group, "playposition");
+                engine.setValue(group, "playposition",
+                    clamp(position + ticks * fastScrubSecondsPerTick / duration, 0, 1));
+            }
+        }),
+    };
+}
+
+/**
+ * Tempo fader. Implemented here because the MIDI learning tool could not reverse it.
+ * @param {DeckContext} deck
+ * @param {ReturnType<typeof createTransport>} transport
+ */
+const createTempoFader = (deck, transport) => new components.Pot({
+    msb: 0,
+    lsb: 0,
+    input: function(_channel, control, value) {
+        if (control === 0x09) this.msb = value;
+        if (control === 0x29) this.lsb = value;
+        // Hard lock protects the active deck. The monitor deck stays free for preparation.
+        if (transport.isProtected()) return;
+        NumarkMixtrackGo.pitchRecovery.cancel(deck.group);
+        engine.setValue(deck.group, "rate", tempoFaderRate(this.msb, this.lsb));
+    }
+});
+
+/**
+ * FILTER knob: controls the Quick Effect or the low EQ.
+ * @param {DeckContext} deck
+ */
+const createFilterPot = deck => new components.Pot({
+    lastDiagnosticBucket: -1,
+    input: function(_channel, _control, value) {
+        const newValue = Math.round(script.absoluteLin(value, 0, 1, 0, MIDI_MAX) * 100) / 100;
+        if (filterLowSwitch !== 0) {
+            this.lastDiagnosticBucket = -1;
+            // Mixxx logs "Value was outside of limits, clamped" when the value is 1.
+            engine.setParameter(lowEqGroups[deck.index], "parameter1", newValue);
+            return;
+        }
+        const effectGroup = fadeFxGroups[deck.index];
+        enableManualQuickEffect(effectGroup);
+        engine.setValue(effectGroup, "super1", newValue);
+        const bucket = value === MIDI_MAX ? 5 : value === 0 ? 0 : 1 + Math.floor(value / 32);
+        if (bucket !== this.lastDiagnosticBucket) {
+            this.lastDiagnosticBucket = bucket;
+            logManualQuickEffect(effectGroup, value);
+        }
+    },
+});
+
+/**
+ * LEDs that follow one Mixxx control each.
+ * @param {DeckContext} deck
+ */
+function createDeckLeds(deck) {
+    const {group, index} = deck;
+    const led = NumarkMixtrackGo.led;
+    const follow = (control, render) => {
+        const connection = engine.makeConnection(group, control, () => render(engine.getValue(group, control)));
+        return () => connection.trigger();
+    };
+    const renderPfl = value => led.set("pfl", value === 1 ? "bright" : "dim", index);
+    return {
+        refreshPfl: follow("pfl", renderPfl),
+        refreshSync: follow("sync_enabled", () => NumarkMixtrackGo.smartSync.refreshLed(index)),
+        refreshCue: follow("cue_indicator", value => {
+            const level = value === 0 ? "dim" : "bright";
+            led.set("cue", level, index);
+            led.set("cue_shift", level, index);
+        }),
+        refreshPlay: follow("play_indicator", value => led.set("play", value === 1 ? "bright" : "dim", index)),
+        refreshShiftLayer: follow("track_loaded", value => {
+            const level = value === 1 ? "bright" : "dim";
+            led.set("cue_shift", level, index);
+            led.set("play_shift", level, index);
+        }),
+        pflButton: createPressButton(() => {
+            script.toggleControl(group, "pfl");
+            renderPfl(engine.getValue(group, "pfl"));
+        }),
+    };
+}
+
+/**
+ * Controls and LEDs of one deck. Only connects the parts; the names are used by the XML.
+ * @param {DeckIndex} deckIndex
+ */
+NumarkMixtrackGo.Deck = function(deckIndex) {
+    const deck = createDeckContext(deckIndex);
+    const {group} = deck;
+    const led = NumarkMixtrackGo.led;
+    components.Deck.call(this, deck.number);
+
+    const transport = createTransport(deck);
+    const padBank = createPadBank(deck);
+    const loader = createTrackLoader(deck, transport);
+    const cues = createCueButtons(deck, transport);
+    const jog = createJog(deck, transport);
+
+    this.playFadeButton = createPlayButton(deck, transport);
+    this.loadButton = new components.Button(createLoadGesture(engine, {
+        cancelAutoNext: () => {
+            transport.loadWait.stop();
+            transport.cancelAutoNext();
+        },
+        load: loader.load,
+        clone: loader.clone,
+        eject: loader.eject,
+    }));
+    this.guardedCue = cues.cue;
+    this.playCueGoToAndPlayButton = cues.playFromCue;
+    this.returnToStartButton = cues.returnToStart;
+    this.jogWheel = jog.wheel;
+    this.jogShiftScrub = jog.shiftScrub;
+    this.tempoFader = createTempoFader(deck, transport);
+    this.filterLowPot = createFilterPot(deck);
+    this.acapelButton = padBank.stems.acapelButton;
+    this.instruButton = padBank.stems.instruButton;
+    this.mode = padBank.modeButton;
+    this.pads = padBank.pads;
+
+    this.modeLedRefresh = padBank.modeLedRefresh;
+    this.selectPadMode = padBank.select;
+    /**
+     * Shift tap in Hot Cue mode: jump back by the configured number of bars (4 beats each).
+     * The Hard Active Deck Lock blocks it like the other transport controls.
+     */
+    this.shiftTapBeatJump = () => {
+        if (!padBank.isHotcueMode() || transport.isProtected() ||
+            engine.getValue(group, "track_loaded") !== 1) return;
+        engine.setValue(group, "beatjump", -settings.shiftTapBeatJumpBars * 4);
+    };
+    this.resetPadMode = padBank.reset;
+    this.clearDeckPadEffects = padBank.clearEffects;
+
+    const trackConnection = engine.makeConnection(group, "track_loaded", () => {
+        const loaded = engine.getValue(group, "track_loaded") === 1;
+        this.playFadeButton.cancelTap();
+        transport.loadWait.stop();
+        if (!loaded) {
+            transport.cancelVinyl();
+            NumarkMixtrackGo.mainTrackHighlight.unloaded(group);
+        }
+        NumarkMixtrackGo.pitchRecovery.cancel(group);
+        padBank.stems.trackChanged(loaded);
+        if (loaded && settings.resetPadModeOnDeckChange) padBank.reset();
+        led.set("load", loaded ? "bright" : "dim", deckIndex);
+    });
+    // A pad held during a load must not delete a hotcue of the new track. Unlike track_loaded,
+    // track_samples also changes when a loaded track is replaced.
+    engine.makeConnection(group, "track_samples", padBank.releaseHotcues);
+    const leds = createDeckLeds(deck);
+    this.pflButton = leds.pflButton;
+
+    this.autoStart = transport.autoStart;
+    this.stopForMonitor = () => {
+        this.playFadeButton.cancelTap();
+        transport.stopForMonitor();
+    };
+    this.enforceHardLock = () => {
+        if (!settings.hardActiveDeckLock || isMonitorDeck(group)) return;
+        this.playFadeButton.cancelTap();
+        transport.protect();
+    };
+    this.setDeckStartLeds = () => {
+        leds.refreshPfl();
+        led.set("pfl_shift", "dim", deckIndex); // always dim
+        trackConnection.trigger();
+        led.set("load_shift", "bright", deckIndex); // always bright
+        padBank.refreshHotcues(); // the hotcue mode is always selected at startup
+        leds.refreshSync();
+        led.set("sync_shift", "dim", deckIndex); // always dim (different than Serato on purpose)
+        leds.refreshCue();
+        transport.refreshLed();
+        leds.refreshPlay();
+        leds.refreshShiftLayer();
+        padBank.stems.refresh();
+        padBank.refreshModeLeds();
+    };
+    this.shutdown = () => {
+        padBank.shutdown();
+        this.playFadeButton.stop();
+        this.loadButton.stop();
+        cues.stop();
+        transport.shutdown();
+    };
 };
