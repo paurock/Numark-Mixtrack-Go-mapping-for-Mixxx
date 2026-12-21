@@ -26,7 +26,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Browse encoder push (track list) | Return the focus to the library tree |
 | Shift + browse encoder push | Start or stop Preview of the selected track |
 | Browse encoder rotate (Preview playing) | Seek Preview by ~8% per tick |
-| Shift + browse encoder rotate | Navigate three library entries per tick |
+| Shift + browse encoder rotate | Navigate three entries per tick, in the folder tree and the track list |
 
 ### Decks and mixer
 

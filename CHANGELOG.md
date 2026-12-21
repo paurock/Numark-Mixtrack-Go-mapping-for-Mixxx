@@ -23,6 +23,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - SYNC works as on the DDJ-FLX4 by default: press for Beat Sync, hold for Sync Lock of this deck, press again to turn it off. **SYNC buttons work as Smart Sync** (off by default) restores this mapping's SYNC controls and replaces **SYNC buttons act as plain Sync Lock buttons**.
 - Hot Cue pads now start playback by default, as on most DJ controllers. The option **Start playback on Hot Cue press** is replaced by **Hot Cue press does not start playback** (off by default).
 - New loop pad preset 1, 1/2, 1/4, 1/8 bar (4, 2, 1, 1/2 beats), longest on pad 1 as in Rekordbox.
+- Shift + browse encoder rotate also moves three entries per tick in the folder tree; before, it did nothing there.
 - Browse encoder works as in Rekordbox: press moves between the library tree and the track list, Shift + press starts or stops Preview. Previously press toggled Preview and Shift + press changed the library focus. The press now acts at once instead of after 350 ms.
 - Optional headphone cue on both decks while the crossfader is in a configurable center zone (default 40–60%).
 - Optional instant start without Vinyl Start or Play/Pause fade when a deck starts from the CUE point or a Hot Cue.

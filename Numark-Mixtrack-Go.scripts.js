@@ -1088,13 +1088,12 @@ NumarkMixtrackGo.browseEncoder = {
                 const position = engine.getValue(previewDeckGroup, "playposition");
                 engine.setValue(previewDeckGroup, "playposition",
                     clamp(position + direction * previewSeekStep, 0, 1));
-            } else if (shifted &&
-                       engine.getValue("[Library]", "focused_widget") === libraryFocusTracks) {
-                for (let i = 0; i < 3; i++) {
+            } else {
+                // Shift moves three entries per step, in the folder tree and in the track list.
+                const steps = shifted ? 3 : 1;
+                for (let i = 0; i < steps; i++) {
                     engine.setValue("[Library]", "MoveVertical", direction);
                 }
-            } else if (!shifted) {
-                engine.setValue("[Library]", "MoveVertical", direction);
             }
             return;
         }

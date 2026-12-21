@@ -1162,6 +1162,29 @@ test("loop pads follow the order of the selected preset", () => {
     });
 });
 
+test("Shift + rotate moves three entries in the folder tree and in the track list", () => {
+    for (const focus of [2, 3]) {
+        const m = createMapping();
+        const {browseEncoder, controls} = m.mapping;
+        const [status, rotate] = controls.browse_encoder_rotate;
+        const rotateShift = controls.browse_encoder_rotate_shift[1];
+        m.evaluate(`(() => {
+            const setValue = engine.setValue;
+            globalThis.moves = 0;
+            engine.setValue = (group, key, value) => {
+                if (key === "MoveVertical") globalThis.moves++;
+                return setValue(group, key, value);
+            };
+        })()`);
+        const moves = () => m.evaluate("globalThis.moves");
+        m.set("[Library]", "focused_widget", focus);
+        browseEncoder.input(0, rotateShift, 1, status);
+        assert.equal(moves(), 3, `Shift, focus=${focus}`);
+        browseEncoder.input(0, rotate, 1, status);
+        assert.equal(moves(), 4, `no Shift, focus=${focus}`);
+    }
+});
+
 test("headphones play both decks in the center zone and follow the silent deck at the ends", () => {
     const m = createMapping({settings: {autoPflBothInCenter: true}});
     const pfl = () => [m.get(LEFT, "pfl"), m.get(RIGHT, "pfl")];
