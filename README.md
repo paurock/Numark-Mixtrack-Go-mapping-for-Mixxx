@@ -5,8 +5,8 @@ To use this mapping, put both **Numark-Mixtrack-Go.midi.xml** and **Numark-Mixtr
 See Preferences -> Library -> Setting Directory -> Open Mixxx Settings Folder.
 
 Branches:
- - **main** — upstream-derived baseline.
- - **enhanced** — community enhancements proposed for upstream review; not an official release.
+ - **main** — the current enhanced mapping, shown on the repository home page.
+ - **enhanced** — where new enhancements land first; merged into main when they are ready.
 
 **Enhanced mapping files (current branch):** right click + Save Link As
  - [Numark-Mixtrack-Go.midi.xml](https://raw.githubusercontent.com/paurock/Numark-Mixtrack-Go-mapping-for-Mixxx/enhanced/Numark-Mixtrack-Go.midi.xml)
