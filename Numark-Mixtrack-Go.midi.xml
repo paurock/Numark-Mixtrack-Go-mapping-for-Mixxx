@@ -188,8 +188,11 @@
           the deck back by the number of bars below. Shift used with another control does not jump.
         </description>
       </option>
-      <option variable="shiftTapBeatJumpBars" label="Shift tap jump (bars)" type="integer" min="1" max="64" step="1" default="16">
-        <description>Bars to jump back on a Shift tap. One bar is 4 beats.</description>
+      <option variable="shiftTapBeatJumpBars" label="Shift tap jump (bars)" type="enum">
+        <value label="8 bars (32 beats)">8</value>
+        <value label="16 bars (64 beats)" default="true">16</value>
+        <value label="32 bars (128 beats)">32</value>
+        <description>Bars to jump back on a Shift tap.</description>
       </option>
       <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
         <description>

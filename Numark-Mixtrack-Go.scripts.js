@@ -86,7 +86,7 @@ const SETTING_PARSERS = {
     hotcueSeekOnly: booleanSetting(false),
     hotcueDoublePressOnPlayingDeck: booleanSetting(false),
     shiftTapBeatJump: booleanSetting(false),
-    shiftTapBeatJumpBars: numberSetting(16, 1, 64),
+    shiftTapBeatJumpBars: numberSetting(16, 8, 32),
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
