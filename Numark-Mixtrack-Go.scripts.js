@@ -84,6 +84,7 @@ const SETTING_PARSERS = {
     monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
     hotcueSeekOnly: booleanSetting(false),
+    hotcueDoublePressOnPlayingDeck: booleanSetting(false),
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
@@ -2376,6 +2377,28 @@ function createStems(deck, arePadsShowingStems, stepPadMode) {
 const HOTCUE_TYPE_LOOP = 4;
 
 /**
+ * Position for a new hotcue at this moment: the closest beat with Quantize, else the play position.
+ * @param {DeckGroup} group
+ * @returns {number} Position in engine samples
+ */
+function hotcuePositionNow(group) {
+    const beat = engine.getValue(group, "beat_closest");
+    return engine.getValue(group, "quantize") === 1 && beat >= 0 ? beat
+        : engine.getValue(group, "playposition") * engine.getValue(group, "track_samples");
+}
+
+/**
+ * Move a hotcue that exists to a position. Mixxx rejects the very start of the track,
+ * so the first frame becomes the next one.
+ * @param {DeckGroup} group
+ * @param {string} hotcue Control prefix, for example hotcue_1
+ * @param {number} position Position in engine samples
+ */
+function placeHotcue(group, hotcue, position) {
+    engine.setValue(group, `${hotcue}_position`, Math.max(2, position));
+}
+
+/**
  * Move an existing hotcue to the position of a stopped deck on a double press. The first press
  * has already jumped to the hotcue, so the position before that jump is remembered.
  * @param {DeckGroup} group
@@ -2389,9 +2412,7 @@ function createHotcueMover(group) {
             target = null;
             if (engine.getValue(group, "play") === 1 ||
                 engine.getValue(group, `${hotcue}_type`) === HOTCUE_TYPE_LOOP) return;
-            const beat = engine.getValue(group, "beat_closest");
-            target = engine.getValue(group, "quantize") === 1 && beat >= 0 ? beat
-                : engine.getValue(group, "playposition") * engine.getValue(group, "track_samples");
+            target = hotcuePositionNow(group);
         },
         /**
          * @param {string} hotcue
@@ -2399,8 +2420,7 @@ function createHotcueMover(group) {
          */
         move: hotcue => {
             if (target === null) return false;
-            // Mixxx rejects the very start of the track, so use the next frame.
-            engine.setValue(group, `${hotcue}_position`, Math.max(2, target));
+            placeHotcue(group, hotcue, target);
             // The first press may have started playback.
             if (engine.getValue(group, "play") === 1) engine.setValue(group, "play", 0);
             engine.setValue(group, "playposition",
@@ -2436,6 +2456,9 @@ function createHotcuePads(deck, isSelected) {
     const holdTimers = PAD_NUMBERS.map(() => createTimer(engine));
     const doublePressTimers = PAD_NUMBERS.map(() => createTimer(engine));
     const mover = createHotcueMover(group);
+    /** @type {(number | null)[]} Position of a playing deck at the first press on an empty pad */
+    const firstPressPositions = PAD_NUMBERS.map(() => null);
+    const placeTimers = PAD_NUMBERS.map(() => createTimer(engine));
     // Pads whose hotcue_X_activate is held, so the release ends a preview.
     const activated = PAD_NUMBERS.map(() => false);
     /** @param {number} pad */
@@ -2458,7 +2481,7 @@ function createHotcuePads(deck, isSelected) {
     return {
         render: () => connections.forEach(connection => connection.trigger()),
         release: () => {
-            [...holdTimers, ...doublePressTimers].forEach(timer => timer.stop());
+            [...holdTimers, ...doublePressTimers, ...placeTimers].forEach(timer => timer.stop());
             PAD_NUMBERS.forEach(deactivate);
         },
         input: (pad, pressed, shifted) => {
@@ -2479,10 +2502,25 @@ function createHotcuePads(deck, isSelected) {
             const second = isDoublePress(pad);
             if (status === 0) {
                 mover.forget();
-                if (!second && settings.hotcueDoublePressOnStoppedDeck &&
-                    engine.getValue(group, "play") !== 1) return;
+                const playing = engine.getValue(group, "play") === 1;
+                const needsDoublePress = playing ? settings.hotcueDoublePressOnPlayingDeck
+                    : settings.hotcueDoublePressOnStoppedDeck;
+                if (needsDoublePress && !second) {
+                    firstPressPositions[pad - 1] = playing ? hotcuePositionNow(group) : null;
+                    return;
+                }
                 // Holding the pad after this must not delete the new hotcue.
                 pulseControl(group, `${hotcue}_set`);
+                const target = needsDoublePress ? firstPressPositions[pad - 1] : null;
+                firstPressPositions[pad - 1] = null;
+                // The playing deck has moved on since the first press, so return the hotcue there.
+                if (target !== null) {
+                    const place = () => {
+                        if (engine.getValue(group, `${hotcue}_status`) !== 0) placeHotcue(group, hotcue, target);
+                    };
+                    place();
+                    placeTimers[pad - 1].once(50, place);
+                }
                 return;
             }
             if (settings.hotcueDoublePressOnStoppedDeck) {

@@ -175,6 +175,13 @@
           When enabled, a press only seeks to the Hot Cue: a stopped deck stays stopped.
         </description>
       </option>
+      <option variable="hotcueDoublePressOnPlayingDeck" label="Double press to set a Hot Cue on a playing deck" type="boolean" default="false">
+        <description>
+          Protects against setting a Hot Cue by an accidental press. On a playing deck, an empty pad sets a Hot Cue
+          only by a double press, at the position of the first press (with Quantize, at the closest beat).
+          Pads that already have a Hot Cue work with a single press. Uses the Hot Cue double-press time below.
+        </description>
+      </option>
       <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
         <description>
           Holding the pad of an existing Hot Cue for the time below deletes it. The press itself still

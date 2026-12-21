@@ -813,6 +813,41 @@ test("moving a Hot Cue undoes playback started by the first press", () => {
     assert.equal(m.get(LEFT, "hotcue_1_position"), 2, "track start");
 });
 
+for (const quantize of [0, 1]) {
+    test(`on a playing deck the double press sets the Hot Cue at the first press (quantize=${quantize})`, () => {
+        const m = createMapping({settings: {hotcueDoublePressOnPlayingDeck: true}});
+        const set = countRequests(m, "hotcue_1_set");
+        for (const [key, value] of Object.entries({
+            track_samples: 20000000, play: 1, quantize, playposition: 0.25, beat_closest: 4990000,
+        })) m.set(LEFT, key, value);
+        // Mixxx sets the hotcue at the current position.
+        m.connect(LEFT, "hotcue_1_set", value => {
+            if (!value) return;
+            m.set(LEFT, "hotcue_1_status", 1);
+            m.set(LEFT, "hotcue_1_position", m.get(LEFT, "playposition") * 20000000);
+        });
+        tapPad(m);
+        assert.equal(set.count, 0, "a single press sets nothing");
+        // The deck plays on before the second press.
+        m.set(LEFT, "playposition", 0.26);
+        m.set(LEFT, "beat_closest", 5200000);
+        m.advance(150);
+        tapPad(m);
+        assert.equal(set.count, 1);
+        assert.equal(m.get(LEFT, "hotcue_1_position"), quantize ? 4990000 : 5000000);
+        tapPad(m);
+        assert.equal(set.count, 1, "the new Hot Cue is recalled by a single press");
+    });
+}
+
+test("without the option a single press sets a Hot Cue on a playing deck, as on the DDJ-FLX4", () => {
+    const m = createMapping({standard: true});
+    const set = countRequests(m, "hotcue_1_set");
+    m.set(LEFT, "play", 1);
+    tapPad(m);
+    assert.equal(set.count, 1);
+});
+
 test("a load between the presses cancels the double press", () => {
     const m = createMapping();
     const set = countRequests(m, "hotcue_1_set");
