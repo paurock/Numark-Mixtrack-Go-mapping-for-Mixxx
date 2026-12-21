@@ -76,7 +76,7 @@ Available user settings:
 
 ### Configurable Play/Pause fade
 
-Under **Mapping Settings → Play/Pause Fade**, set `Play/Pause Fade Duration (seconds)` from **0.0 to 10.0** in **0.1 s** steps (default **1.5 s**). The setting applies to both decks for fade-in and fade-out; **0.0** disables fading. Reload the mapping after applying changes.
+Under **Mapping Settings → Play/Pause Fade**, set `Play/Pause Fade Duration (seconds)` from **0.0 to 10.0** in **0.1 s** steps (default **0 s**, PLAY acts at once). The setting applies to both decks for fade-in and fade-out; **0.0** disables fading. Reload the mapping after applying changes.
 
 ### Optional Auto Next (Decks 1 and 2)
 
@@ -98,7 +98,7 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 
 | Number | Control        | Function |
 | ------ | --------       | -------- |
-| 1      | Browser        | Navigate the library; press to toggle Preview, rotate while previewing to seek; Shift + press changes library focus. See enhanced guide. |
+| 1      | Browser        | Navigate the library; press to move between the library tree and the track list; Shift + press to toggle Preview, rotate while previewing to seek. See enhanced guide. |
 | 2      | Load           | Short press loads the selected track; double press clones the opposite deck; 1-second hold ejects when playback is stopped. |
 | -      | Shift Load1    | Switches the filter/low knobs between controlling the Low EQ and the Filter (or any other) Effect. |
 | -      | Shift Load2    | Toggles the Vinyl mode in the Jogwheel. |
@@ -138,9 +138,8 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 |15      | Instru             | The Instrumental button activates an instrumental from the loaded track. This is a STEMS button. |
 |16      | Cue                | Sets the cue point or moves to the main cue point and stops. See options at **Preferences** > **Deck** > **Cue mode**. |
 | -      | Shift Cue          | Returns to the start of the track and sets the cue point there. |
-| -      | Shift Cue (at the track start) | Loads the previous track on the Library. This action is prevented if **Preferences** > **Deck** > **Loading a track, when a deck is playing** is set to Reject. |
-|17      | Sync               | Long Press to activate Sync Lock. Tap to trigger beat sync (syncs tempo and phase). |
-|18      | Play/Pause         | Configurable fade-in when starting and fade-out before pausing (default 1.5 s); uses software channel volume. |
+|17      | Sync               | Tap to trigger beat sync (syncs tempo and phase); hold to turn on Sync Lock, tap again to turn it off. **SYNC buttons work as Smart Sync** adds the Smart Sync controls. |
+|18      | Play/Pause         | Optional fade-in when starting and fade-out before pausing (0 s by default); uses software channel volume. |
 | -      | Shift + Play/Pause | Moves to the main cue point and resumes playing from there. |
 
 ```{note}
@@ -156,10 +155,10 @@ In **Mapping Settings → Auto Next**, enable `Enable Auto Next on Deck 1` and/o
 | 21         | Mode (**Shift**)   | Press this button to change the current function of the Performance Pads. A long press activates the **SHIFT** functions on other controls. |
 | 22         | Mode Leds          | These LEDs highlight the current pad mode. The modes cycle in the order HOT CUE->LOOPS->FX->SAMPLER->STEMS. The FX mode is activated when both the LOOPS and the SAMPLER LEDs are highlighted. |
 | 23         | Pads               | Performance Pads: These pads can be used to trigger Hotcues, Loops, Samples, Stems, and to apply effects. To change the function of the pads, press MODE. |
-| -          | **Hotcue Mode**    | In Hotcue Mode, a Pad sets a hotcue in the current position of the track. Shift + Pad clears the corresponding hotcue. |
+| -          | **Hotcue Mode**    | In Hotcue Mode, as on the DDJ-FLX4: an empty Pad sets a hotcue at the current position; on a playing deck a Pad jumps to its hotcue; on a stopped deck holding a Pad plays from the hotcue and releasing it returns to the hotcue and stops. Shift + Pad clears the corresponding hotcue. |
 | -          | **Loops Mode**     | Pads toggle their selected beatloop lengths (1, 2, 4, 8 beats by default). Additional selectable presets are described in the enhanced guide. |
 | -          | **FX Mode**        | Pads 1–3 momentarily enable Echo, Flanger, and Reverb; Pad 4 momentarily enables 1-beat Beat Roll. Release to stop the effect. |
-| -          | **Sampler Mode**   | Samples are loaded manually in Mixxx. Short Pad press retriggers the sample from the beginning and performs one-shot Beat Sync (tempo and phase) without Sync Lock. Holding Pad for 1 second stops the sample without unloading. Shift + Pad also stops the sample. Left deck pads control Samplers 1–4, right deck pads control Samplers 5–8. Shift + SYNC on either deck toggles continuous synchronization for all eight sampler slots. |
+| -          | **Sampler Mode**   | Samples are loaded manually in Mixxx. Short Pad press retriggers the sample from the beginning and performs one-shot Beat Sync (tempo and phase) without Sync Lock. Holding Pad for 1 second stops the sample without unloading. Shift + Pad also stops the sample. Both decks' pads control Samplers 1–4; with the eight-slot option, right deck pads control Samplers 5–8. Shift + SYNC on either deck toggles continuous synchronization for all eight sampler slots. |
 | -          | **STEMS mode**     | In STEMS Mode, pads mute and unmute the components of the loaded STEMS track: Pad1 affects the Drums stem part, Pad2 affects the FX/Bass stem part, Pad3 affects the Synth stem part and Pad4 affects the Voice stem part. |
 
 ```{note}

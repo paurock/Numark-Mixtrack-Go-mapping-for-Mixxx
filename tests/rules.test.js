@@ -8,7 +8,6 @@ const boundaries = {left: rules.percentToPosition(40), right: rules.percentToPos
 
 test("fallbacks match the defaults in the XML", () => {
     const expected = xmlDefaults();
-    delete expected.pitchBendSharpness; // declared in the XML, but not used by the script
     assert.deepEqual({...rules.readSettings(() => undefined)}, expected);
 });
 
@@ -20,7 +19,7 @@ test("settings accept the value types returned by different Mixxx versions", () 
         assert.equal(rules.readSettings(() => value).vinylModeDefaultStateOn, false);
     }
     assert.equal(rules.readSettings(() => 999).playFadeDurationSeconds, 10);
-    assert.equal(rules.readSettings(() => "broken").playFadeDurationSeconds, 1.5);
+    assert.equal(rules.readSettings(() => "broken").playFadeDurationSeconds, 0);
 });
 
 test("overlapping deck thresholds return to the defaults", () => {
