@@ -129,7 +129,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Double-tap PLAY to stop and rewind monitor deck | On | The first press acts immediately; a second press within 300 ms stops and rewinds |
 | Vinyl Start/Stop | Off | Ramp the speed on Play/Pause instead of fading the volume |
 | ACAPEL and INSTRU switch the pad mode | Off | On each deck, INSTRU selects the next pad mode and ACAPEL the previous one (Hot Cue, Loops, FX, Sampler, Stems). Their stem mix functions are then not available |
-| Start playback on Hot Cue press | Off | Hot Cue pads also start playback |
+| Hot Cue press does not start playback | Off | When enabled, Hot Cue pads only seek and a stopped deck stays stopped |
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
 | Hot Cue double-press time | 0.4 s | On a playing deck, a single press on an empty pad sets a Hot Cue. On a stopped deck, this needs a double press; a double press on an existing Hot Cue moves it to the position before the first press. Saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |

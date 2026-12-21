@@ -19,6 +19,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - At startup, the keyboard focus moves from the library search field to the folder tree (can be turned off).
 - Options to restore the original behavior of pad mode switching, sampler pads and SYNC, and to turn off the pad mode reset, automatic PFL and the double press on stopped decks. Defaults keep the current behavior.
 - With **ACAPEL and INSTRU switch the pad mode**, each deck's INSTRU now selects the next pad mode and ACAPEL the previous one. Previously the four buttons of both decks selected fixed modes on the active deck.
+- Hot Cue pads now start playback by default, as on most DJ controllers. The option **Start playback on Hot Cue press** is replaced by **Hot Cue press does not start playback** (off by default).
 - New loop pad preset 1, 1/2, 1/4, 1/8 bar (4, 2, 1, 1/2 beats), longest on pad 1 as in Rekordbox.
 - Browse encoder works as in Rekordbox: press moves between the library tree and the track list, Shift + press starts or stops Preview. Previously press toggled Preview and Shift + press changed the library focus. The press now acts at once instead of after 350 ms.
 - Optional headphone cue on both decks while the crossfader is in a configurable center zone (default 40–60%).

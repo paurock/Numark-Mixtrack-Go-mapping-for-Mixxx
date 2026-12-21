@@ -620,7 +620,7 @@ for (const seconds of [0.5, 1, 2]) {
     test(`holding a Hot Cue pad for ${seconds} s deletes the Hot Cue once`, () => {
         const m = createMapping({settings: {hotcueHoldToDelete: true, hotcueDeleteHoldSeconds: seconds}});
         const cleared = countRequests(m, "hotcue_1_clear");
-        const jumped = countRequests(m, "hotcue_1_goto");
+        const jumped = countRequests(m, "hotcue_1_gotoandplay");
         m.set(LEFT, "hotcue_1_status", 1);
         padInput(m, 127);
         assert.equal(jumped.count, 1);
@@ -691,7 +691,7 @@ test("on a stopped deck only a quick double press sets a Hot Cue", () => {
 test("on a playing deck a single press sets a Hot Cue and the next press recalls it", () => {
     const m = createMapping();
     const set = countRequests(m, "hotcue_1_set");
-    const jumped = countRequests(m, "hotcue_1_goto");
+    const jumped = countRequests(m, "hotcue_1_gotoandplay");
     m.set(LEFT, "play", 1);
     tapPad(m);
     assert.equal(set.count, 1);
@@ -706,7 +706,7 @@ for (const play of [0, 1]) {
     test(`an existing Hot Cue is recalled by a single press (play=${play})`, () => {
         const m = createMapping();
         const set = countRequests(m, "hotcue_1_set");
-        const jumped = countRequests(m, "hotcue_1_goto");
+        const jumped = countRequests(m, "hotcue_1_gotoandplay");
         m.set(LEFT, "play", play);
         m.set(LEFT, "hotcue_1_status", 1);
         tapPad(m);
@@ -719,7 +719,7 @@ const deckAt = (m, position, play = 0) => {
         track_samples: 20000000, play, playposition: position, hotcue_1_status: 1, hotcue_1_position: 1000000,
     })) m.set(LEFT, key, value);
     // Simulate the jump made by Mixxx.
-    m.connect(LEFT, "hotcue_1_goto", value => {
+    m.connect(LEFT, "hotcue_1_gotoandplay", value => {
         if (value) m.set(LEFT, "playposition", m.get(LEFT, "hotcue_1_position") / 20000000);
     });
 };
@@ -768,8 +768,23 @@ for (const [name, {play = 0, type = 1, between = () => {}}] of Object.entries({
     });
 }
 
+test("a Hot Cue press plays by default and only seeks with the option", () => {
+    for (const [hotcueSeekOnly, expected] of [[false, "gotoandplay"], [true, "goto"]]) {
+        const m = createMapping({settings: {hotcueSeekOnly}});
+        const play = countRequests(m, "hotcue_1_gotoandplay");
+        const seek = countRequests(m, "hotcue_1_goto");
+        m.set(LEFT, "hotcue_1_status", 1);
+        m.mapping.leftDeck.selectPadMode(0);
+        const note = m.mapping.controls.pad1[0][1];
+        m.mapping.leftDeck.pads[0].input(0, note, 127);
+        m.mapping.leftDeck.pads[0].input(0, note, 0);
+        assert.deepEqual([play.count, seek.count], expected === "gotoandplay" ? [1, 0] : [0, 1],
+            `hotcueSeekOnly=${hotcueSeekOnly}`);
+    }
+});
+
 test("moving a Hot Cue undoes playback started by the first press", () => {
-    const m = createMapping({settings: {hotcueStartsPlayback: true}});
+    const m = createMapping();
     deckAt(m, 0);
     m.connect(LEFT, "hotcue_1_gotoandplay", value => { if (value) m.set(LEFT, "play", 1); });
     tapPad(m);

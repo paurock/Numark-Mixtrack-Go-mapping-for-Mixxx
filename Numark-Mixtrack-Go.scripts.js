@@ -83,7 +83,7 @@ const SETTING_PARSERS = {
     stopMonitorDeckOnActivation: booleanSetting(false),
     monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
-    hotcueStartsPlayback: booleanSetting(false),
+    hotcueSeekOnly: booleanSetting(false),
     hotcueHoldToDelete: booleanSetting(false),
     hotcueDeleteHoldSeconds: numberSetting(1, 0.5, 2),
     hotcueDoublePressSeconds: numberSetting(0.4, 0.2, 1),
@@ -2449,7 +2449,7 @@ function createHotcuePads(deck, isSelected) {
             if (settings.hotcueHoldToDelete) hold.once(settings.hotcueDeleteHoldSeconds * 1000, clear);
             if (status === 1) {
                 script.triggerControl(group,
-                    `${hotcue}_${settings.hotcueStartsPlayback ? "gotoandplay" : "goto"}`);
+                    `${hotcue}_${settings.hotcueSeekOnly ? "goto" : "gotoandplay"}`);
             }
             // Status 2 means that a saved loop is enabled or the hotcue is previewing.
         },

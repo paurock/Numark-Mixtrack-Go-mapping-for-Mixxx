@@ -168,10 +168,10 @@
           Hot Cue moves it to the position before the first press. When disabled, a single press sets it.
         </description>
       </option>
-      <option variable="hotcueStartsPlayback" label="Start playback on Hot Cue press" type="boolean" default="false">
+      <option variable="hotcueSeekOnly" label="Hot Cue press does not start playback" type="boolean" default="false">
         <description>
-          When disabled, pressing an existing Hot Cue only seeks to its position without changing playback state.
-          When enabled, pressing an existing Hot Cue also starts playback.
+          When disabled, pressing an existing Hot Cue jumps to it and plays, as on most DJ controllers.
+          When enabled, pressing an existing Hot Cue only seeks to its position: a stopped deck stays stopped.
         </description>
       </option>
       <option variable="hotcueHoldToDelete" label="Hold a Hot Cue pad to delete the Hot Cue" type="boolean" default="false">
