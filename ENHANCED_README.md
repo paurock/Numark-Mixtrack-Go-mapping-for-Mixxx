@@ -34,7 +34,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | --- | --- |
 | Main Play/Pause, either deck | Optional fade-in and fade-out (0 s by default, so PLAY acts at once) |
 | Play/Pause pressed again mid-fade | Reverse fade direction |
-| Shift + jog | Fast seek approximately 0.75 s per tick |
+| Shift + jog | Fast seek approximately 0.75 s per tick. The left Shift also works for the right deck's jog while that deck is stopped |
 | LOAD short press | Load selected track about 0.3 s after the button is released |
 | LOAD double press | Clone the track from the opposite deck |
 | LOAD hold ≥1 s | Eject the loaded track. A playing deck is ejected only if it is on the less favored crossfader side and **Allow Eject Playing Hidden Deck** is enabled |

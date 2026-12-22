@@ -1428,6 +1428,56 @@ test("headphones play both decks in the center zone and follow the silent deck a
     assert.deepEqual(pfl(), [0, 1], "left end");
 });
 
+test("the left Shift scrubs both decks, but never a playing right deck", () => {
+    const m = createMapping({standard: true});
+    const {leftDeck, rightDeck, leftShift, rightShift} = m.mapping;
+    const engine = m.evaluate("engine");
+    let scratches = 0;
+    let scratching = false;
+    engine.scratchEnable = () => { scratches++; scratching = true; };
+    engine.scratchDisable = () => { scratching = false; };
+    engine.isScratching = () => scratching;
+    for (const group of ["[Channel1]", "[Channel2]"]) {
+        m.set(group, "duration", 100);
+        m.set(group, "playposition", 0.5);
+        m.set(group, "play", 0);
+    }
+    for (const deck of [leftDeck, rightDeck]) {
+        deck.jogWheel.isPress = (_channel, _control, value, status) => (status & 0xF0) === 0x90 && value > 0;
+        deck.jogWheel.inSetValue = () => {};
+    }
+    const position = channel => Number(m.get(`[Channel${channel}]`, "playposition").toFixed(4));
+    const touch = deck => deck.jogWheel.inputTouch(1, 0x50, 127, 0x91);
+
+    rightDeck.jogWheel.inputWheel(1, 0x06, 1, 0xB1);
+    assert.equal(position(2), 0.5, "no Shift: no scrub");
+
+    touch(rightDeck);
+    assert.equal(scratches, 1);
+    leftShift.input(0, 0x20, 127, 0x90);
+    rightDeck.jogWheel.inputWheel(1, 0x06, 1, 0xB1);
+    assert.equal(position(2), 0.5075);
+    assert.equal(scratching, false, "a touch from before Shift stops scratching");
+    touch(rightDeck);
+    assert.equal(scratches, 1, "a touch with Shift does not scratch");
+    rightDeck.jogWheel.inputWheel(1, 0x06, 0x7F, 0xB1);
+    assert.equal(position(2), 0.5);
+    leftDeck.jogShiftScrub.input(0, 0x2B, 1, 0xB0);
+    assert.equal(position(1), 0.5075, "its own deck scrubs as before");
+
+    m.set("[Channel2]", "play", 1);
+    rightDeck.jogWheel.inputWheel(1, 0x06, 1, 0xB1);
+    assert.equal(position(2), 0.5, "a playing deck does not jump");
+    m.set("[Channel2]", "play", 0);
+    leftShift.input(0, 0x20, 0, 0x80);
+    rightDeck.jogWheel.inputWheel(1, 0x06, 1, 0xB1);
+    assert.equal(position(2), 0.5, "releasing Shift ends the scrub");
+
+    rightShift.input(1, 0x20, 127, 0x91);
+    leftDeck.jogWheel.inputWheel(0, 0x06, 1, 0xB0);
+    assert.equal(position(1), 0.5075, "the right Shift does not scrub the left deck");
+});
+
 test("the center zone uses the configured range and is off by default", () => {
     const m = createMapping({settings: {autoPflBothInCenter: true, autoPflCenterLeftPercent: 20, autoPflCenterRightPercent: 30}});
     m.fade(0, 20);
