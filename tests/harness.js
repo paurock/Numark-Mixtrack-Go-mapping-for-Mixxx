@@ -77,7 +77,16 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
         },
         stopTimer: timer => timers.delete(timer),
         makeConnection: (group, key, callback) => {
-            const connection = {group, key, trigger: () => callback(get(group, key), group, key)};
+            const connection = {
+                group, key,
+                trigger: () => callback(get(group, key), group, key),
+                // As in Mixxx: a disconnected callback is no longer called.
+                disconnect: () => {
+                    const index = connections.indexOf(connection);
+                    if (index >= 0) connections.splice(index, 1);
+                    return index >= 0;
+                },
+            };
             connections.push(connection);
             return connection;
         },
@@ -165,7 +174,7 @@ function createMapping({settings = {}, crossfader = -1, reverse = false, init = 
 /** Load the pure functions without starting the mapping. */
 const loadRules = () => createMapping({init: false}).evaluate(`({
     readSettings, percentToPosition, nextActiveSide, crossedActivationSide, isTempoCompatible,
-    tempoFaderRate, fadeFxValues, isAcapellaMix, isInstrumentalMix,
+    tempoFaderRate, fadeFxValues, isAcapellaMix, isInstrumentalMix, modeTapJumpBeats,
 })`);
 
 module.exports = {createMapping, loadRules, xmlDefaults, ENHANCED_SETTINGS, LEFT, RIGHT};
