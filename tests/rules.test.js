@@ -70,3 +70,10 @@ test("stem mixes are recognized", () => {
     assert.equal(rules.isAcapellaMix([true, true, true, true]), false);
     assert.equal(rules.isInstrumentalMix([false, false, false, false]), false);
 });
+
+test("the MODE tap jumps back, or to the track start when it is closer", () => {
+    assert.equal(rules.modeTapJumpBeats(64, 200), 64);
+    assert.equal(rules.modeTapJumpBeats(64, 64), 64);
+    assert.equal(rules.modeTapJumpBeats(64, 40), null);
+    assert.equal(rules.modeTapJumpBeats(64, 0), null);
+});
