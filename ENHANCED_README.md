@@ -48,7 +48,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Shift + LOAD 1 | Toggle the two Filter/Low knobs between Quick Effect and Low EQ |
 | Shift + LOAD 2 | Toggle jog vinyl mode |
 
-**Fade duration:** In **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Play/Pause Fade**, set **Play/Pause Fade Duration (seconds)** from **0.0 to 10.0** in **0.1 s** increments; default **1.5 s**, shared by both decks. A value of **0.0** disables the transition. Reload the controller mapping after changing the value.
+**Fade duration:** In **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Play/Pause Fade**, set **Play/Pause Fade Duration (seconds)** from **0.0 to 10.0** in **0.1 s** increments; default **0 s** (no fade), shared by both decks. A value of **0.0** disables the transition. Reload the controller mapping after changing the value.
 
 **Fade limitation:** The fade automates the deck's software `volume`. Avoid moving the physical channel volume fader during a fade. After fade-out, software volume is restored for subsequent playback.
 
@@ -111,7 +111,7 @@ With every box unchecked, the controller works as a Pioneer DDJ-FLX4 in Rekordbo
 
 All options are in **Mapping Settings**. Reload the mapping after changing them.
 
-**Active and monitor deck.** The right deck becomes active when the crossfader reaches 60% and the left deck at 40% (both configurable). Between the thresholds the current deck stays active. The other deck is the monitor deck. All functions use this definition. LOAD can replace a playing monitor deck only when the crossfader is at least 5% of its travel past the center, toward the active deck. A deck change clears loops and pad effects on both decks.
+**Active and monitor deck.** The right deck becomes active when the crossfader reaches 60% and the left deck at 40% (both configurable). Between the thresholds the current deck stays active. The other deck is the monitor deck. All functions use this definition. LOAD can replace a playing monitor deck only when the crossfader is at least 5% of its travel past the center, toward the active deck. With **Reset pads to Hot Cue on deck change and track load**, a deck change clears loops and pad effects on both decks.
 
 **Smart Sync** (off by default; turn it on with **Enable Smart Sync at startup**, or by holding both SYNC buttons for one second; SYNC LEDs blink):
 
@@ -139,7 +139,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | MODE tap jumps back on a stopped deck in Hot Cue mode | Off | In Hot Cue mode, a short MODE press on a stopped deck jumps back by **MODE tap jump (bars)**: 8, 16 (default) or 32 bars, or to the track start when it is closer. Holding MODE as Shift does not jump. A short MODE press then does not switch the pad mode in Hot Cue mode; use the other deck's MODE as Shift |
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue and plays, so holding no longer previews on a stopped deck. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
-| Hot Cue double-press time | 0.4 s | On a playing deck, a single press on an empty pad sets a Hot Cue. On a stopped deck, this needs a double press; a double press on an existing Hot Cue moves it to the position before the first press. Saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |
+| Hot Cue double-press time | 0.4 s | Used by the two double-press options. On a stopped deck, a double press on an existing Hot Cue moves it to the position before the first press; saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |
 | Use eight sampler slots | Off | Left pads play slots 1–4 and right pads slots 5–8. When off, both decks share slots 1–4 |
 | Focus the library folder tree at startup | Off | Moves the keyboard focus from the search field to the folder tree after Mixxx starts, unless another library widget is already focused |
 | Slot 1 to Slot 8 gain | -6 dB for slots 1 and 5, -11 dB for the others | Set when the mapping starts and whenever a sample is loaded into the slot. It is the gain knob shown on the sampler in Mixxx; 0 dB is the normal level. Slots 5–8 are used only with eight slots |
