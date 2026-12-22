@@ -2824,6 +2824,19 @@ function createPadBank(deck) {
 function createJog(deck, transport) {
     const {group, number} = deck;
     const isLocked = () => settings.hardActiveDeckLock && !isMonitorDeck(group);
+    /** @param {number} value Signed tick count: 0x01.. = clockwise, 0x7F.. = counterclockwise */
+    const scrub = value => {
+        const duration = engine.getValue(group, "duration");
+        if (duration <= 0) return;
+        const ticks = value < 0x40 ? value : value - 0x80;
+        const position = engine.getValue(group, "playposition");
+        engine.setValue(group, "playposition",
+            clamp(position + ticks * fastScrubSecondsPerTick / duration, 0, 1));
+    };
+    // The controller sends the Shift + jog message only for the deck's own Shift. The left Shift
+    // also scrubs the right deck, but only while it is stopped, so that a pitch bend on
+    // a playing deck cannot turn into a seek.
+    const isLeftShiftScrub = () => number === 2 && NumarkMixtrackGo.modeShiftHeld[0] && !isPlaying(group);
     return {
         wheel: new components.JogWheelBasic({
             wheelResolution: 242, // ticks per full revolution (Mixtrack Go has 242 approximately)
@@ -2834,6 +2847,12 @@ function createJog(deck, transport) {
             vinylMode: settings.vinylModeDefaultStateOn,
             // Overridden to apply the seek speed setting while the deck is stopped.
             inputWheel: function(_channel, _control, value) {
+                if (isLeftShiftScrub()) {
+                    // The platter may have been touched before Shift was held.
+                    if (engine.isScratching(number)) engine.scratchDisable(number, false);
+                    scrub(value);
+                    return;
+                }
                 if (isLocked()) return;
                 const direction = value === MIDI_MAX ? -1 : 1;
                 if (engine.isScratching(number)) {
@@ -2854,6 +2873,7 @@ function createJog(deck, transport) {
                 }
                 if (isLocked()) return;
                 transport.platterTouched();
+                if (isLeftShiftScrub()) return;
                 if (engine.getValue(group, "play") === 0 || this.vinylMode) {
                     engine.scratchEnable(number, this.wheelResolution, this.rpm, this.alpha, this.beta);
                 }
@@ -2861,15 +2881,7 @@ function createJog(deck, transport) {
         }),
         // Shift + platter: fast scrub through the track
         shiftScrub: new components.Button({
-            input: function(_channel, _control, value) {
-                const duration = engine.getValue(group, "duration");
-                if (duration <= 0) return;
-                // signed tick count: 0x01.. = clockwise, 0x7F.. = counterclockwise
-                const ticks = value < 0x40 ? value : value - 0x80;
-                const position = engine.getValue(group, "playposition");
-                engine.setValue(group, "playposition",
-                    clamp(position + ticks * fastScrubSecondsPerTick / duration, 0, 1));
-            }
+            input: (_channel, _control, value) => scrub(value),
         }),
     };
 }
