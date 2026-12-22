@@ -6,7 +6,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Configurable main-deck Play/Pause volume fades (0.0–10.0 s in 0.1 s steps; default 1.5 s), shared by both decks, with reverse-on-repress behavior. Zero duration disables the fade.
 - Library Preview Deck controls from browse encoder: toggle on press, seek ~8% per detent while previewing, and navigate when stopped.
 - Shift + browse encoder: focus toggle and accelerated library navigation.
-- Shift + jog fast track-position scrub (~0.75 seconds per tick).
+- Shift + jog fast track-position scrub (~0.75 seconds per tick). The left Shift also scrubs the right deck while it is stopped.
 - LOAD short press versus 1-second hold to eject; ejecting a playing hidden deck is optional and off by default.
 - Eight independent sampler slots (left deck pads → Samplers 1–4; right deck pads → Samplers 5–8), with short-press retrigger plus one-shot beat synchronization, hold-to-stop, and Shift + SYNC toggle for continuous synchronization across all eight.
 - Configurable loop pad-size presets including fractional-bar values.
