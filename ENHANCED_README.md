@@ -43,12 +43,12 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | With **SYNC buttons work as Smart Sync**: SYNC hold ≥1 s | Toggle Sync Lock on both decks; no effect while Smart Sync is enabled |
 | With **SYNC buttons work as Smart Sync**: three quick presses | With Smart Sync enabled, reset the monitor deck to the original tempo of its track |
 | Both SYNC buttons hold ≥1 s | Toggle Smart Sync, whatever **SYNC buttons work as Smart Sync** is set to |
-| Shift + CUE | Return to the track start and set the cue point there |
+| Shift + CUE | Return to the track start. The cue point stays where it is, unless **Shift + CUE also sets the cue point at the track start** is enabled |
 | Channel headphone/PFL | Standard headphone monitoring; no Shift+PFL eject |
 | Shift + LOAD 1 | Toggle the two Filter/Low knobs between Quick Effect and Low EQ |
 | Shift + LOAD 2 | Toggle jog vinyl mode |
 
-**Fade duration:** In **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Play/Pause Fade**, set **Play/Pause Fade Duration (seconds)** from **0.0 to 10.0** in **0.1 s** increments; default **1.5 s**, shared by both decks. A value of **0.0** disables the transition. Reload the controller mapping after changing the value.
+**Fade duration:** In **Preferences → Controllers → Numark Mixtrack Go → Mapping Settings → Play/Pause Fade**, set **Play/Pause Fade Duration (seconds)** from **0.0 to 10.0** in **0.1 s** increments; default **0 s** (no fade), shared by both decks. A value of **0.0** disables the transition. Reload the controller mapping after changing the value.
 
 **Fade limitation:** The fade automates the deck's software `volume`. Avoid moving the physical channel volume fader during a fade. After fade-out, software volume is restored for subsequent playback.
 
@@ -60,7 +60,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Loops | Toggle loop lengths selected under **Mapping Settings → Loops** |
 | FX | Pad 1 Echo; Pad 2 Flanger; Pad 3 Reverb; Pad 4 one-beat Beat Roll. These effects are **momentary**: hold to use, release to disable |
 | Sampler | Pads 1–4 of both decks trigger Samplers 1–4. With **Use eight sampler slots** enabled, the right deck's pads trigger Samplers 5–8 instead. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s or press Shift + pad to stop playback without unloading |
-| Stems | Toggle mute for Drums, Bass, Synths, Vocals (requires a compatible stems track and Mixxx 2.6+) |
+| Stems | Toggle mute for Drums, Bass, Synths, Vocals; Shift + pad plays that stem alone (requires a compatible stems track and Mixxx 2.6+) |
 
 FX Pads 1–3 load their default effects when the corresponding effect slot is empty; an effect already loaded in that slot is reused. The Beat Roll pad is not a fourth configurable effect slot.
 
@@ -105,6 +105,7 @@ With every box unchecked, the controller works as a Pioneer DDJ-FLX4 in Rekordbo
 | Focus the library folder tree at startup | Off | Moves the keyboard focus from the search field to the folder tree after Mixxx starts |
 | Empty sampler pad loads the selected track; Shift + pad unloads | Off | When enabled, works as in the original mapping |
 | Ignore Vinyl Start and Play/Pause fade when starting from a cue | Off | When enabled, PLAY and Auto-play start a deck that stands on the CUE point or a Hot Cue at once and at full volume, and so does Auto-play from Hot Cue 1. Stopping keeps the fade or ramp |
+| Shift + CUE also sets the cue point at the track start | Off | When enabled, Shift + CUE moves the cue point to the track start, as in the original mapping. Off: the cue point stays where it is |
 | Pitch Bend Sharpness | Normal | How far one jog wheel step bends the tempo; Normal keeps the previous feel |
 
 ## Active deck, Smart Sync and transport options

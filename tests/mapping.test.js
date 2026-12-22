@@ -1207,6 +1207,45 @@ test("without the option ACAPEL controls the stems and not the pad mode", () => 
     assert.deepEqual([1, 2, 3, 4].map(stem => m.get(`[Channel1_Stem${stem}]`, "mute")), [1, 1, 1, 0]);
 });
 
+test("in Stems mode a pad toggles its stem and Shift + pad plays it alone", () => {
+    const m = createMapping({standard: true});
+    const deck = m.mapping.rightDeck;
+    const mutes = () => [1, 2, 3, 4].map(stem => m.get(`[Channel2_Stem${stem}]`, "mute"));
+    const press = (pad, shift) => {
+        const control = m.mapping.controls[`pad${pad}`][1][shift ? 2 : 1];
+        deck.pads[pad - 1].input(0, control, 127, 0x95);
+        deck.pads[pad - 1].input(0, control, 0, 0x85);
+    };
+    deck.selectPadMode(4);
+    press(2, true);
+    assert.deepEqual(mutes(), [0, 0, 0, 0], "no stems in the track");
+    m.set(RIGHT, "stem_count", 4);
+    press(2, false);
+    assert.deepEqual(mutes(), [0, 1, 0, 0]);
+    press(2, true);
+    assert.deepEqual(mutes(), [1, 0, 1, 1]);
+    press(4, true);
+    assert.deepEqual(mutes(), [1, 1, 1, 0]);
+    press(4, true);
+    assert.deepEqual(mutes(), [1, 1, 1, 0], "a repeated press keeps the solo");
+    m.set(RIGHT, "stem_count", 2);
+    press(3, true);
+    assert.deepEqual(mutes(), [1, 1, 1, 0], "a missing stem is ignored");
+    assert.equal(m.get("[Channel1_Stem1]", "mute"), 0, "the other deck is unchanged");
+});
+
+test("Shift + CUE keeps the cue point unless the option is on", () => {
+    for (const shiftCueSetsCuePoint of [false, true]) {
+        const m = createMapping({standard: true, settings: {shiftCueSetsCuePoint}});
+        const starts = countRequests(m, "start");
+        const cueSets = countRequests(m, "cue_set");
+        m.mapping.leftDeck.returnToStartButton.input(0, 0x05, 127, 0x90);
+        m.mapping.leftDeck.returnToStartButton.input(0, 0x05, 0, 0x80);
+        m.advance(200);
+        assert.deepEqual([starts.count, cueSets.count], [1, shiftCueSetsCuePoint ? 1 : 0]);
+    }
+});
+
 test("encoder press moves between the tree and the track list, Shift + press toggles Preview", () => {
     const m = createMapping();
     const {browseEncoder, controls, leftShift} = m.mapping;
