@@ -3,7 +3,7 @@
 All items describe changes in the `enhanced` branch relative to the upstream-derived `main` branch. This is a review candidate, **not a tested public release**.
 
 ## Added
-- Configurable main-deck Play/Pause volume fades (0.0–10.0 s in 0.1 s steps; default 1.5 s), shared by both decks, with reverse-on-repress behavior. Zero duration disables the fade.
+- Configurable main-deck Play/Pause volume fades (0.0–10.0 s in 0.1 s steps; default 0 s, no fade), shared by both decks, with reverse-on-repress behavior. Zero duration disables the fade.
 - Library Preview Deck controls from browse encoder: toggle on press, seek ~8% per detent while previewing, and navigate when stopped.
 - Shift + browse encoder: focus toggle and accelerated library navigation.
 - Shift + jog fast track-position scrub (~0.75 seconds per tick).
@@ -24,7 +24,9 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Code cleanup without behavior changes: one helper for the deck play check, simpler browse encoder state, the SYNC LEDs blink on the Mixxx indicator instead of a timer, the per-turn Filter/Low diagnostic log is removed, unused code is removed.
 - Holding both SYNC buttons toggles Smart Sync again with the standard SYNC buttons; before, Smart Sync enabled at startup could not be turned off from the controller.
 - Optional **MODE tap jumps back on a stopped deck in Hot Cue mode** (off by default): a short MODE press jumps back 8, 16 or 32 bars, or to the track start when it is closer.
-- Shift + CUE no longer loads the previous library track when the deck is at the track start; it only returns to the start and sets the cue point there.
+- In Stems mode, Shift + pad plays that stem alone, as on the DDJ-FLX4 in Mixxx 2.6. Before, it toggled the stem like the pad without Shift.
+- Shift + CUE keeps the cue point. The option **Shift + CUE also sets the cue point at the track start** (off by default) restores the previous behavior.
+- Shift + CUE no longer loads the previous library track when the deck is at the track start; it only returns to the start.
 - Optional **Double press to set a Hot Cue on a playing deck** (off by default): the Hot Cue goes to the position of the first press.
 - Hot Cue pads work as on the DDJ-FLX4: on a stopped deck holding a pad plays from the Hot Cue and the release returns to it and stops; on a playing deck a press jumps and playback continues. With **Hold a Hot Cue pad to delete the Hot Cue** the press starts playback as before.
 - Hot Cue pads now start playback by default, as on most DJ controllers. The option **Start playback on Hot Cue press** is replaced by **Hot Cue press does not start playback** (off by default).

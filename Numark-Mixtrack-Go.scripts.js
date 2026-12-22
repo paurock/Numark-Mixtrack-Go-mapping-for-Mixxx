@@ -83,6 +83,7 @@ const SETTING_PARSERS = {
     stopMonitorDeckOnActivation: booleanSetting(false),
     monitorStopDelaySeconds: numberSetting(2, 0, 5),
     stemsButtonsAsModeKeys: booleanSetting(false),
+    shiftCueSetsCuePoint: booleanSetting(false),
     hotcueSeekOnly: booleanSetting(false),
     hotcueDoublePressOnPlayingDeck: booleanSetting(false),
     modeTapBeatJump: booleanSetting(false),
@@ -2272,11 +2273,12 @@ function createCueButtons(deck, transport) {
     const cueSet = createTimer(engine);
     return {
         stop: cueSet.stop,
-        // Shift + Cue (per Numark/Serato docs): returns the track to its beginning and moves the
-        // cue point there.
+        // Shift + Cue returns the track to its beginning, as on the DDJ-FLX4. With the option it
+        // also moves the cue point there (per Numark/Serato docs).
         returnToStart: createPressButton(() => {
             if (transport.isProtected()) return;
             pulseControl(group, "start");
+            if (!settings.shiftCueSetsCuePoint) return;
             // The seek needs a moment to be applied before the cue can be set at the new position.
             cueSet.once(50, () => pulseControl(group, "cue_set"));
         }),
@@ -2366,6 +2368,15 @@ function createStems(deck, arePadsShowingStems, stepPadMode) {
         /** @param {number} stem */
         toggle: stem => {
             if (loaded) script.toggleControl(stemGroups[stem - 1], "mute");
+        },
+        /**
+         * Play one stem alone, as Shift + pad does on the DDJ-FLX4.
+         * @param {number} stem
+         */
+        solo: stem => {
+            // Without this stem in the track, muting the others would silence the deck.
+            if (!loaded || stem > engine.getValue(group, "stem_count")) return;
+            STEM_NUMBERS.forEach(other => setMuted(other, other !== stem));
         },
         acapelButton: createMixButton(-1, isAcapella, [1, 2, 3]),
         instruButton: createMixButton(1, isInstrumental, [4]),
@@ -2750,8 +2761,10 @@ function createPadBank(deck) {
                 led.setAllPadsShift("off", index);
                 stems.renderPads();
             },
-            input: (pad, pressed) => {
-                if (pressed) stems.toggle(pad);
+            input: (pad, pressed, shifted) => {
+                if (!pressed) return;
+                if (shifted) stems.solo(pad);
+                else stems.toggle(pad);
             },
         },
     };

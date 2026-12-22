@@ -168,6 +168,12 @@
           Hot Cue moves it to the position before the first press. When disabled, a single press sets it.
         </description>
       </option>
+      <option variable="shiftCueSetsCuePoint" label="Shift + CUE also sets the cue point at the track start" type="boolean" default="false">
+        <description>
+          When disabled, Shift + CUE returns to the track start and keeps the cue point.
+          When enabled, it also moves the cue point to the track start.
+        </description>
+      </option>
       <option variable="hotcueSeekOnly" label="Hot Cue press does not start playback" type="boolean" default="false">
         <description>
           When disabled, as on the DDJ-FLX4: on a playing deck a press jumps to the Hot Cue; on a stopped deck
