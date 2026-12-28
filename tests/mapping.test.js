@@ -1112,6 +1112,60 @@ test("options: original sampler pads load an empty slot and unload with Shift", 
     assert.deepEqual(requests, {load: 1, eject: 1, start: 0});
 });
 
+test("options: sampler pads work as Play/Stop", () => {
+    const create = settings => {
+        const m = createMapping({settings});
+        const calls = [];
+        m.connect("[Sampler1]", "start_play", v => {
+            if (!v) return;
+            calls.push("start");
+            m.set("[Sampler1]", "play", 1);
+            m.set("[Sampler1]", "start_play", 0);
+        });
+        m.connect("[Sampler1]", "stop", v => {
+            if (!v) return;
+            calls.push("stop");
+            m.set("[Sampler1]", "play", 0);
+        });
+        const deck = m.mapping.leftDeck;
+        const note = m.mapping.controls.pad1[0][1];
+        deck.selectPadMode(3);
+        m.set("[Sampler1]", "track_loaded", 1);
+        const press = () => deck.pads[0].input(0, note, 127);
+        const release = () => { deck.pads[0].input(0, note, 0); m.advance(300); };
+        return {m, calls, press, release};
+    };
+
+    const on = create({samplerPadsPlayStop: true});
+    on.press();
+    assert.deepEqual(on.calls, ["start"], "starts on the press, not on the release");
+    on.m.advance(1500);
+    on.release();
+    assert.deepEqual(on.calls, ["start"], "holding the pad does not stop the sample");
+    on.press();
+    on.release();
+    assert.deepEqual(on.calls, ["start", "stop"]);
+    on.press();
+    on.release();
+    on.m.set("[Sampler1]", "play", 0);
+    on.press();
+    on.release();
+    assert.deepEqual(on.calls, ["start", "stop", "start", "start"], "a sample that ended starts again");
+    on.m.set("[Sampler1]", "play", 0);
+    on.m.set("[Sampler1]", "track_loaded", 0);
+    on.press();
+    on.release();
+    assert.equal(on.calls.length, 4, "an empty slot does nothing");
+
+    const off = create({});
+    off.press();
+    assert.deepEqual(off.calls, []);
+    off.release();
+    off.press();
+    off.release();
+    assert.deepEqual(off.calls, ["start", "start"], "off: each press restarts the sample");
+});
+
 test("options: without the stopped-deck double press, a single press sets a Hot Cue", () => {
     const m = createMapping({settings: {hotcueDoublePressOnStoppedDeck: false}});
     const set = countRequests(m, "hotcue_1_set");

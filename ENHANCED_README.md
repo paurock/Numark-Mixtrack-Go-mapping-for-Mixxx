@@ -59,7 +59,7 @@ Do not mix a JavaScript file from `enhanced` with the XML from `main` or upstrea
 | Hotcue | Set or jump to four independent hotcues; Shift + pad clears a hotcue |
 | Loops | Toggle loop lengths selected under **Mapping Settings → Loops** |
 | FX | Pad 1 Echo; Pad 2 Flanger; Pad 3 Reverb; Pad 4 one-beat Beat Roll. These effects are **momentary**: hold to use, release to disable |
-| Sampler | Pads 1–4 of both decks trigger Samplers 1–4. With **Use eight sampler slots** enabled, the right deck's pads trigger Samplers 5–8 instead. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s or press Shift + pad to stop playback without unloading |
+| Sampler | Pads 1–4 of both decks trigger Samplers 1–4. With **Use eight sampler slots** enabled, the right deck's pads trigger Samplers 5–8 instead. Short press/release restarts the sample and applies one-shot Beat Sync; hold for ≥1 s or press Shift + pad to stop playback without unloading. With **Sampler pads work as Play/Stop** enabled, a press starts the sample and the next press stops it |
 | Stems | Toggle mute for Drums, Bass, Synths, Vocals (requires a compatible stems track and Mixxx 2.6+) |
 
 FX Pads 1–3 load their default effects when the corresponding effect slot is empty; an effect already loaded in that slot is reused. The Beat Roll pad is not a fourth configurable effect slot.
@@ -140,6 +140,7 @@ Smart Sync and Sync Lock are mutually exclusive.
 | Hold a Hot Cue pad to delete the Hot Cue | Off | Holding the pad of an existing Hot Cue deletes it. The press itself still jumps to the Hot Cue and plays, so holding no longer previews on a stopped deck. Shift + pad always deletes immediately |
 | Hot Cue delete hold time | 1 s | 0.5 to 2 seconds in 0.1 s steps |
 | Hot Cue double-press time | 0.4 s | On a playing deck, a single press on an empty pad sets a Hot Cue. On a stopped deck, this needs a double press; a double press on an existing Hot Cue moves it to the position before the first press. Saved loops are not moved. Longest time between the presses: 0.2 to 1 second in 0.1 s steps |
+| Sampler pads work as Play/Stop: press to start, press again to stop | Off | When enabled, the pad acts at once when pressed: it starts the sample from the beginning with one-shot Beat Sync, or stops it if it is playing. Holding the pad does nothing more. When off, each press restarts the sample and holding the pad stops it |
 | Use eight sampler slots | Off | Left pads play slots 1–4 and right pads slots 5–8. When off, both decks share slots 1–4 |
 | Focus the library folder tree at startup | Off | Moves the keyboard focus from the search field to the folder tree after Mixxx starts, unless another library widget is already focused |
 | Slot 1 to Slot 8 gain | -6 dB for slots 1 and 5, -11 dB for the others | Set when the mapping starts and whenever a sample is loaded into the slot. It is the gain knob shown on the sampler in Mixxx; 0 dB is the normal level. Slots 5–8 are used only with eight slots |
