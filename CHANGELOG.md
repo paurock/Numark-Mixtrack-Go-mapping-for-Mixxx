@@ -9,7 +9,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Shift + jog fast track-position scrub (~0.75 seconds per tick). The left Shift also scrubs the right deck while it is stopped.
 - LOAD short press versus 1-second hold to eject; ejecting a playing hidden deck is optional and off by default.
 - Eight independent sampler slots (left deck pads → Samplers 1–4; right deck pads → Samplers 5–8), with short-press retrigger plus one-shot beat synchronization, hold-to-stop, and Shift + SYNC toggle for continuous synchronization across all eight.
-- With **Use eight sampler slots**, Sampler mode on the left deck also switches the right deck to Sampler mode, and a deck change or track load does not reset it.
+- With **Use eight sampler slots**, both decks enter and leave Sampler mode together, from either MODE button, and a deck change or track load does not reset it.
 - A pad held while the pad mode changes now ends its action when released; an FX pad could stay on.
 - Option **Sampler pads work as Play/Stop** (off by default): a press starts the sample and the next press stops it.
 - Configurable loop pad-size presets including fractional-bar values.
