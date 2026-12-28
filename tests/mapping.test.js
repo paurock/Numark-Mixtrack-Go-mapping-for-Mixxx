@@ -1112,58 +1112,44 @@ test("options: original sampler pads load an empty slot and unload with Shift", 
     assert.deepEqual(requests, {load: 1, eject: 1, start: 0});
 });
 
-test("eight sampler slots: the right deck follows the left deck into Sampler mode", () => {
+test("eight sampler slots: both decks enter and leave Sampler mode together", () => {
     const create = settings => {
         const m = createMapping({settings: {samplerEightSlots: true, ...settings}});
-        const {leftDeck, rightDeck} = m.mapping;
-        m.set("[Sampler5]", "track_loaded", 1);
-        // Find the mode of the right deck by what its first pad does.
-        const rightMode = () => {
-            let mode = "other";
-            const input = rightDeck.pads[0].input;
-            const note = m.mapping.controls.pad1[1][1];
-            const before = [m.get("[Sampler5]", "start_play"), m.get(RIGHT, "beatloop_1_toggle")];
-            input(1, note, 127);
-            input(1, note, 0);
-            if (m.get("[Sampler5]", "start_play") !== before[0]) mode = "sampler";
-            else if (m.get(RIGHT, "beatloop_1_toggle") !== before[1]) mode = "loops";
-            m.set("[Sampler5]", "start_play", 0);
-            m.set(RIGHT, "beatloop_1_toggle", 0);
-            m.advance(300);
-            return mode;
-        };
-        return {m, leftDeck, rightDeck, rightMode};
+        const decks = [m.mapping.leftDeck, m.mapping.rightDeck];
+        // The mode shown by the mode LEDs.
+        const modes = () => [0, 1].map(i => ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"]
+            .filter(control => m.led(control, i) === 0x7F).join("+").replaceAll("mode_", ""));
+        return {m, decks, modes};
     };
+    for (const first of [0, 1]) {
+        const {decks, modes} = create({});
+        const other = 1 - first;
+        const expect = (own, others) => {
+            const both = [];
+            both[first] = own;
+            both[other] = others;
+            assert.deepEqual(modes(), both);
+        };
+        decks[other].selectPadMode(1);
+        expect("hotcue", "loops");
+        decks[first].selectPadMode(3);
+        expect("sampler", "sampler");
+        decks[first].selectPadMode(4);
+        expect("stems", "hotcue");
+        decks[first].selectPadMode(1);
+        expect("loops", "hotcue");
+    }
 
-    const a = create({});
-    a.rightDeck.selectPadMode(1);
-    assert.equal(a.rightMode(), "loops");
-    a.leftDeck.selectPadMode(3);
-    assert.equal(a.rightMode(), "sampler");
-    a.leftDeck.selectPadMode(4);
-    assert.equal(a.rightMode(), "loops", "the right deck returns to its own mode");
+    const reset = create({resetPadModeOnDeckChange: true});
+    reset.decks[0].selectPadMode(3);
+    reset.m.fade(0, 127);
+    loadTrackOn(reset.m, RIGHT);
+    assert.deepEqual(reset.modes(), ["sampler", "sampler"], "a deck change and a load keep the eight pads");
 
-    a.leftDeck.selectPadMode(3);
-    a.rightDeck.selectPadMode(1);
-    assert.equal(a.rightMode(), "loops", "the right deck can still leave by hand");
-    a.leftDeck.selectPadMode(0);
-    assert.equal(a.rightMode(), "loops");
-
-    a.rightDeck.selectPadMode(3);
-    a.leftDeck.selectPadMode(3);
-    a.leftDeck.selectPadMode(0);
-    assert.equal(a.rightMode(), "sampler", "a mode selected by hand stays");
-
-    const b = create({resetPadModeOnDeckChange: true});
-    b.leftDeck.selectPadMode(3);
-    b.m.fade(0, 127);
-    loadTrackOn(b.m, RIGHT);
-    assert.equal(b.rightMode(), "sampler", "a deck change and a load keep the eight pads");
-
-    const c = create({samplerEightSlots: false});
-    c.rightDeck.selectPadMode(1);
-    c.leftDeck.selectPadMode(3);
-    assert.equal(c.rightMode(), "loops", "with four slots the decks stay independent");
+    const four = create({samplerEightSlots: false});
+    four.decks[1].selectPadMode(1);
+    four.decks[0].selectPadMode(3);
+    assert.deepEqual(four.modes(), ["sampler", "loops"], "with four slots the decks stay independent");
 });
 
 test("an FX pad held while the mode changes turns its effect off on release", () => {

@@ -2772,8 +2772,6 @@ function createPadBank(deck) {
     // The behavior that got each pad's press also gets its release, even if the mode has changed.
     /** @type {(PadBehavior | null)[]} */
     const pressedIn = PAD_NUMBERS.map(() => null);
-    /** @type {number | null} The mode to return to after the left deck switched this one to Sampler. */
-    let modeBeforeSampler = null;
 
     const show = next => {
         const previous = behaviors[mode];
@@ -2784,31 +2782,17 @@ function createPadBank(deck) {
         refreshModeLeds();
     };
     const select = next => {
-        modeBeforeSampler = null;
+        const wasSampler = mode === PadMode.SAMPLER;
         show(next);
-        const rightDeck = getDecks()[1];
-        if (index === 0 && rightDeck) rightDeck.followSamplerMode(mode === PadMode.SAMPLER);
+        // With eight slots, the pads of both decks form one sampler: they enter and leave it together.
+        const otherDeck = getDecks()[1 - index];
+        if (!settings.samplerEightSlots || !otherDeck) return;
+        if (mode === PadMode.SAMPLER) otherDeck.showPadMode(PadMode.SAMPLER);
+        else if (wasSampler) otherDeck.showPadMode(PadMode.HOTCUE);
     };
 
     return {
-        stems, select, refreshModeLeds, modeLedRefresh,
-        /**
-         * With eight slots, the right deck enters Sampler mode with the left one, so all eight pads
-         * play samples. It returns to its own mode when the left deck leaves, unless its mode was
-         * selected by hand in the meantime.
-         * @param {boolean} active The left deck is in Sampler mode
-         */
-        followSamplerMode: active => {
-            if (active) {
-                if (!settings.samplerEightSlots || mode === PadMode.SAMPLER) return;
-                const returnTo = mode;
-                show(PadMode.SAMPLER);
-                modeBeforeSampler = returnTo;
-            } else if (modeBeforeSampler !== null) {
-                show(modeBeforeSampler);
-                modeBeforeSampler = null;
-            }
-        },
+        stems, select, show, refreshModeLeds, modeLedRefresh,
         reset: () => {
             // The eight sampler pads belong together: a deck change must not take half of them away.
             if (settings.samplerEightSlots && mode === PadMode.SAMPLER) return;
@@ -3029,7 +3013,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
 
     this.modeLedRefresh = padBank.modeLedRefresh;
     this.selectPadMode = padBank.select;
-    this.followSamplerMode = padBank.followSamplerMode;
+    this.showPadMode = padBank.show;
     this.resetPadMode = padBank.reset;
     this.clearDeckPadEffects = padBank.clearEffects;
 
