@@ -63,6 +63,7 @@ const SETTING_PARSERS = {
     padModeNeedsOppositeShift: booleanSetting(false),
     resetPadModeOnDeckChange: booleanSetting(false),
     samplerPadsLoadAndEject: booleanSetting(false),
+    samplerPadsPlayStop: booleanSetting(false),
     autoPflAtCrossfaderEdges: booleanSetting(false),
     autoPflBothInCenter: booleanSetting(false),
     autoPflCenterLeftPercent: numberSetting(40, 0, 100),
@@ -2655,7 +2656,8 @@ function createFxPads(deck, isSelected) {
 
 /**
  * Sampler mode: a short press retriggers the sample with Beat Sync. A long press or Shift
- * stops it. The left deck uses samplers 1 to 4 and the right deck 5 to 8.
+ * stops it. With samplerPadsPlayStop, a press starts the sample and the next press stops it.
+ * The left deck uses samplers 1 to 4 and the right deck 5 to 8.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2667,6 +2669,11 @@ function createSamplerPads(deck, isSelected) {
     const isLoaded = pad => engine.getValue(samplerOf(pad), "track_loaded") === 1;
     const presses = PAD_NUMBERS.map(() => ({held: false, longPress: false, timer: createTimer(engine)}));
 
+    /** @param {string} sampler */
+    const startSynced = sampler => {
+        engine.setValue(sampler, "start_play", 1);
+        script.triggerControl(sampler, "beatsync");
+    };
     const releasePress = press => {
         press.timer.stop();
         press.held = false;
@@ -2710,6 +2717,13 @@ function createSamplerPads(deck, isSelected) {
                 pulseControl(sampler, "LoadSelectedTrack");
                 return;
             }
+            if (settings.samplerPadsPlayStop) {
+                // No long press to wait for, so the pad acts at once instead of on release.
+                if (!pressed || !isLoaded(pad)) return;
+                if (isPlaying(sampler)) script.triggerControl(sampler, "stop");
+                else startSynced(sampler);
+                return;
+            }
             if (pressed) {
                 if (press.held) return;
                 press.held = true;
@@ -2722,10 +2736,7 @@ function createSamplerPads(deck, isSelected) {
             if (!press.held) return;
             const wasLongPress = press.longPress;
             releasePress(press);
-            if (!wasLongPress && isLoaded(pad)) {
-                engine.setValue(sampler, "start_play", 1);
-                script.triggerControl(sampler, "beatsync");
-            }
+            if (!wasLongPress && isLoaded(pad)) startSynced(sampler);
         },
     };
 }

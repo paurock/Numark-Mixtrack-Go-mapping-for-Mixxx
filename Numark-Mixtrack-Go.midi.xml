@@ -354,6 +354,12 @@
           Shift + pad unloads the sample. When disabled, an empty pad does nothing and Shift + pad stops the sample.
         </description>
       </option>
+      <option variable="samplerPadsPlayStop" label="Sampler pads work as Play/Stop: press to start, press again to stop" type="boolean" default="false">
+        <description>
+          When enabled, a press starts the sample from the beginning and the next press stops it.
+          When disabled, each press restarts the sample, and holding the pad for 1 second stops it.
+        </description>
+      </option>
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
           When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of

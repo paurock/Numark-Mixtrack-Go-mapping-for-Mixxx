@@ -9,6 +9,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Shift + jog fast track-position scrub (~0.75 seconds per tick). The left Shift also scrubs the right deck while it is stopped.
 - LOAD short press versus 1-second hold to eject; ejecting a playing hidden deck is optional and off by default.
 - Eight independent sampler slots (left deck pads → Samplers 1–4; right deck pads → Samplers 5–8), with short-press retrigger plus one-shot beat synchronization, hold-to-stop, and Shift + SYNC toggle for continuous synchronization across all eight.
+- Option **Sampler pads work as Play/Stop** (off by default): a press starts the sample and the next press stops it.
 - Configurable loop pad-size presets including fractional-bar values.
 - Optional Auto Next independently available on Deck 1 and Deck 2: detect natural track completion, wait a shared configurable 0–30 seconds (default 3), then advance the active library selection and load/play the next track on the deck that finished; both disabled by default.
 
