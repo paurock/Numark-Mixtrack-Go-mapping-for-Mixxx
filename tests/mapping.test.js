@@ -1112,6 +1112,73 @@ test("options: original sampler pads load an empty slot and unload with Shift", 
     assert.deepEqual(requests, {load: 1, eject: 1, start: 0});
 });
 
+test("eight sampler slots: the right deck follows the left deck into Sampler mode", () => {
+    const create = settings => {
+        const m = createMapping({settings: {samplerEightSlots: true, ...settings}});
+        const {leftDeck, rightDeck} = m.mapping;
+        m.set("[Sampler5]", "track_loaded", 1);
+        // Find the mode of the right deck by what its first pad does.
+        const rightMode = () => {
+            let mode = "other";
+            const input = rightDeck.pads[0].input;
+            const note = m.mapping.controls.pad1[1][1];
+            const before = [m.get("[Sampler5]", "start_play"), m.get(RIGHT, "beatloop_1_toggle")];
+            input(1, note, 127);
+            input(1, note, 0);
+            if (m.get("[Sampler5]", "start_play") !== before[0]) mode = "sampler";
+            else if (m.get(RIGHT, "beatloop_1_toggle") !== before[1]) mode = "loops";
+            m.set("[Sampler5]", "start_play", 0);
+            m.set(RIGHT, "beatloop_1_toggle", 0);
+            m.advance(300);
+            return mode;
+        };
+        return {m, leftDeck, rightDeck, rightMode};
+    };
+
+    const a = create({});
+    a.rightDeck.selectPadMode(1);
+    assert.equal(a.rightMode(), "loops");
+    a.leftDeck.selectPadMode(3);
+    assert.equal(a.rightMode(), "sampler");
+    a.leftDeck.selectPadMode(4);
+    assert.equal(a.rightMode(), "loops", "the right deck returns to its own mode");
+
+    a.leftDeck.selectPadMode(3);
+    a.rightDeck.selectPadMode(1);
+    assert.equal(a.rightMode(), "loops", "the right deck can still leave by hand");
+    a.leftDeck.selectPadMode(0);
+    assert.equal(a.rightMode(), "loops");
+
+    a.rightDeck.selectPadMode(3);
+    a.leftDeck.selectPadMode(3);
+    a.leftDeck.selectPadMode(0);
+    assert.equal(a.rightMode(), "sampler", "a mode selected by hand stays");
+
+    const b = create({resetPadModeOnDeckChange: true});
+    b.leftDeck.selectPadMode(3);
+    b.m.fade(0, 127);
+    loadTrackOn(b.m, RIGHT);
+    assert.equal(b.rightMode(), "sampler", "a deck change and a load keep the eight pads");
+
+    const c = create({samplerEightSlots: false});
+    c.rightDeck.selectPadMode(1);
+    c.leftDeck.selectPadMode(3);
+    assert.equal(c.rightMode(), "loops", "with four slots the decks stay independent");
+});
+
+test("an FX pad held while the mode changes turns its effect off on release", () => {
+    const m = createMapping({settings: {samplerEightSlots: true}});
+    const {leftDeck, rightDeck} = m.mapping;
+    const note = m.mapping.controls.pad4[1][1];
+    rightDeck.selectPadMode(2);
+    rightDeck.pads[3].input(1, note, 127);
+    const roll = "beatlooproll_1_activate";
+    assert.equal(m.get(RIGHT, roll), 1);
+    leftDeck.selectPadMode(3);
+    rightDeck.pads[3].input(1, note, 0);
+    assert.equal(m.get(RIGHT, roll), 0);
+});
+
 test("options: sampler pads work as Play/Stop", () => {
     const create = settings => {
         const m = createMapping({settings});

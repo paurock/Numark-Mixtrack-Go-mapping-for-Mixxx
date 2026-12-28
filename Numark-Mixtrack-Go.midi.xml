@@ -362,7 +362,8 @@
       </option>
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
-          When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of
+          When enabled, the right deck's pads play sampler slots 5 to 8. Sampler mode on the left deck then
+          also switches the right deck to Sampler mode, and a deck change does not reset it. When disabled, the pads of
           both decks play the same slots 1 to 4, and the gain of slots 5 to 8 is not used. Slot values are in dB.
           Mixxx shows them in one row when the Preferences window is wide enough.
         </description>

@@ -2782,8 +2782,13 @@ function createPadBank(deck) {
     const modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     // The current MODE press may be a tap that jumps back in Hot Cue mode.
     let modeTap = false;
+    // The behavior that got each pad's press also gets its release, even if the mode has changed.
+    /** @type {(PadBehavior | null)[]} */
+    const pressedIn = PAD_NUMBERS.map(() => null);
+    /** @type {number | null} The mode to return to after the left deck switched this one to Sampler. */
+    let modeBeforeSampler = null;
 
-    const select = next => {
+    const show = next => {
         const previous = behaviors[mode];
         // A pending effect must still finish loading if only the mode changes.
         if (next !== mode && previous !== fx && previous.release) previous.release();
@@ -2791,10 +2796,37 @@ function createPadBank(deck) {
         behaviors[mode].render();
         refreshModeLeds();
     };
+    const select = next => {
+        modeBeforeSampler = null;
+        show(next);
+        const rightDeck = getDecks()[1];
+        if (index === 0 && rightDeck) rightDeck.followSamplerMode(mode === PadMode.SAMPLER);
+    };
 
     return {
         stems, select, refreshModeLeds, modeLedRefresh,
-        reset: () => select(PadMode.HOTCUE),
+        /**
+         * With eight slots, the right deck enters Sampler mode with the left one, so all eight pads
+         * play samples. It returns to its own mode when the left deck leaves, unless its mode was
+         * selected by hand in the meantime.
+         * @param {boolean} active The left deck is in Sampler mode
+         */
+        followSamplerMode: active => {
+            if (active) {
+                if (!settings.samplerEightSlots || mode === PadMode.SAMPLER) return;
+                const returnTo = mode;
+                show(PadMode.SAMPLER);
+                modeBeforeSampler = returnTo;
+            } else if (modeBeforeSampler !== null) {
+                show(modeBeforeSampler);
+                modeBeforeSampler = null;
+            }
+        },
+        reset: () => {
+            // The eight sampler pads belong together: a deck change must not take half of them away.
+            if (settings.samplerEightSlots && mode === PadMode.SAMPLER) return;
+            select(PadMode.HOTCUE);
+        },
         refreshHotcues: hotcues.render,
         releaseHotcues: hotcues.release,
         clearEffects: () => {
@@ -2834,7 +2866,10 @@ function createPadBank(deck) {
         pads: PAD_NUMBERS.map(pad => new components.Button({
             input: function(_channel, control, value) {
                 const shifted = control !== NumarkMixtrackGo.controls[`pad${pad}`][index][1];
-                behaviors[mode].input(pad, value === MIDI_MAX, shifted);
+                const pressed = value === MIDI_MAX;
+                const behavior = (!pressed && pressedIn[pad - 1]) || behaviors[mode];
+                pressedIn[pad - 1] = pressed ? behavior : null;
+                behavior.input(pad, pressed, shifted);
             }
         })),
     };
@@ -3019,6 +3054,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
 
     this.modeLedRefresh = padBank.modeLedRefresh;
     this.selectPadMode = padBank.select;
+    this.followSamplerMode = padBank.followSamplerMode;
     this.resetPadMode = padBank.reset;
     this.clearDeckPadEffects = padBank.clearEffects;
 
