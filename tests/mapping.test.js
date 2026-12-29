@@ -1331,9 +1331,11 @@ test("a MODE tap on a stopped deck in Hot Cue mode jumps back 16 bars on release
 });
 
 test("the MODE tap uses the configured bars", () => {
-    const {requests, tap} = modeTapMapping({modeTapBeatJumpBars: 8});
-    tap();
-    assert.deepEqual(requests.jumps, [-32]);
+    for (const bars of [2, 4, 8, 16, 32]) {
+        const {requests, tap} = modeTapMapping({modeTapBeatJumpBars: bars});
+        tap();
+        assert.deepEqual(requests.jumps, [-bars * 4]);
+    }
 });
 
 test("closer to the track start than the jump, the MODE tap goes to the start", () => {

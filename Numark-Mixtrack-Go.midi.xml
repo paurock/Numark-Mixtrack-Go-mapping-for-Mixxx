@@ -191,6 +191,8 @@
         </description>
       </option>
       <option variable="modeTapBeatJumpBars" label="MODE tap jump (bars)" type="enum">
+        <value label="2 bars (8 beats)">2</value>
+        <value label="4 bars (16 beats)">4</value>
         <value label="8 bars (32 beats)">8</value>
         <value label="16 bars (64 beats)" default="true">16</value>
         <value label="32 bars (128 beats)">32</value>
