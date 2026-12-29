@@ -26,7 +26,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - SYNC works as on the DDJ-FLX4 by default: press for Beat Sync, hold for Sync Lock of this deck, press again to turn it off. **SYNC buttons work as Smart Sync** (off by default) restores this mapping's SYNC controls and replaces **SYNC buttons act as plain Sync Lock buttons**.
 - Code cleanup without behavior changes: one helper for the deck play check, simpler browse encoder state, the SYNC LEDs blink on the Mixxx indicator instead of a timer, the per-turn Filter/Low diagnostic log is removed, unused code is removed.
 - Holding both SYNC buttons toggles Smart Sync again with the standard SYNC buttons; before, Smart Sync enabled at startup could not be turned off from the controller.
-- Optional **MODE tap jumps back on a stopped deck in Hot Cue mode** (off by default): a short MODE press jumps back 8, 16 or 32 bars, or to the track start when it is closer.
+- Optional **MODE tap jumps back on a stopped deck in Hot Cue mode** (off by default): a short MODE press jumps back 2, 4, 8, 16 or 32 bars, or to the track start when it is closer.
 - In Stems mode, Shift + pad plays that stem alone, as on the DDJ-FLX4 in Mixxx 2.6. Before, it toggled the stem like the pad without Shift.
 - Shift + CUE keeps the cue point. The option **Shift + CUE also sets the cue point at the track start** (off by default) restores the previous behavior.
 - Shift + CUE no longer loads the previous library track when the deck is at the track start; it only returns to the start.
