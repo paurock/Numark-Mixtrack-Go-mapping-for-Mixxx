@@ -11,6 +11,7 @@ All items describe changes in the `enhanced` branch relative to the upstream-der
 - Eight independent sampler slots (left deck pads → Samplers 1–4; right deck pads → Samplers 5–8), with short-press retrigger plus one-shot beat synchronization, hold-to-stop, and Shift + SYNC toggle for continuous synchronization across all eight.
 - With **Use eight sampler slots**, both decks enter and leave Sampler mode together, from either MODE button, and a deck change or track load does not reset it.
 - A pad held while the pad mode changes now ends its action when released; an FX pad could stay on.
+- Option **Turn off automatic sync of the sample on pad press** (off by default): samples always play at their original speed and pitch.
 - Option **Sampler pads work as Play/Stop** (off by default): a press starts the sample and the next press stops it.
 - Configurable loop pad-size presets including fractional-bar values.
 - Optional Auto Next independently available on Deck 1 and Deck 2: detect natural track completion, wait a shared configurable 0–30 seconds (default 3), then advance the active library selection and load/play the next track on the deck that finished; both disabled by default.
