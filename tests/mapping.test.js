@@ -1165,6 +1165,34 @@ test("an FX pad held while the mode changes turns its effect off on release", ()
     assert.equal(m.get(RIGHT, roll), 0);
 });
 
+test("options: sampler pads without automatic sync play at the original speed", () => {
+    for (const samplerPadsPlayStop of [false, true]) {
+        for (const samplerPadsNoSync of [false, true]) {
+            const m = createMapping({settings: {samplerPadsNoSync, samplerPadsPlayStop}});
+            const deck = m.mapping.leftDeck;
+            const note = m.mapping.controls.pad1[0][1];
+            const log = [];
+            for (const key of ["beatsync", "play", "sync_mode", "rate", "start_play"]) {
+                m.connect("[Sampler1]", key, v => { if (key !== "beatsync" || v) log.push(key); });
+            }
+            deck.selectPadMode(3);
+            m.set("[Sampler1]", "track_loaded", 1);
+            m.set("[Sampler1]", "sync_mode", 1);
+            m.set("[Sampler1]", "rate", 0.4);
+            // With Play/Stop, a press on a playing sample only stops it.
+            m.set("[Sampler1]", "play", samplerPadsPlayStop ? 0 : 1);
+            log.length = 0;
+            deck.pads[0].input(0, note, 127);
+            deck.pads[0].input(0, note, 0);
+            m.advance(300);
+            assert.deepEqual(log, samplerPadsNoSync
+                ? [...(samplerPadsPlayStop ? [] : ["play"]), "sync_mode", "rate", "start_play"]
+                : ["start_play", "beatsync"]);
+            assert.equal(m.get("[Sampler1]", "rate"), samplerPadsNoSync ? 0 : 0.4);
+        }
+    }
+});
+
 test("options: sampler pads work as Play/Stop", () => {
     const create = settings => {
         const m = createMapping({settings});

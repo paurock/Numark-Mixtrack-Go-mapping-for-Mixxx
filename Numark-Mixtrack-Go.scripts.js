@@ -64,6 +64,7 @@ const SETTING_PARSERS = {
     resetPadModeOnDeckChange: booleanSetting(false),
     samplerPadsLoadAndEject: booleanSetting(false),
     samplerPadsPlayStop: booleanSetting(false),
+    samplerPadsNoSync: booleanSetting(false),
     autoPflAtCrossfaderEdges: booleanSetting(false),
     autoPflBothInCenter: booleanSetting(false),
     autoPflCenterLeftPercent: numberSetting(40, 0, 100),
@@ -2657,6 +2658,7 @@ function createFxPads(deck, isSelected) {
 /**
  * Sampler mode: a short press retriggers the sample with Beat Sync. A long press or Shift
  * stops it. With samplerPadsPlayStop, a press starts the sample and the next press stops it.
+ * With samplerPadsNoSync, samples always play at their original speed.
  * The left deck uses samplers 1 to 4 and the right deck 5 to 8.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
@@ -2670,7 +2672,19 @@ function createSamplerPads(deck, isSelected) {
     const presses = PAD_NUMBERS.map(() => ({held: false, longPress: false, timer: createTimer(engine)}));
 
     /** @param {string} sampler */
-    const startSynced = sampler => {
+    const startSample = sampler => {
+        if (settings.samplerPadsNoSync) {
+            // Original speed and pitch, even if the sample was synced before. Sync goes off first:
+            // a rate change on a synced sampler would also change the tempo of the decks. Mixxx
+            // turns sync off at once only while the sampler is stopped.
+            if (engine.getValue(sampler, "sync_mode") !== 0) {
+                engine.setValue(sampler, "play", 0);
+                engine.setValue(sampler, "sync_mode", 0);
+            }
+            engine.setValue(sampler, "rate", 0);
+            engine.setValue(sampler, "start_play", 1);
+            return;
+        }
         engine.setValue(sampler, "start_play", 1);
         script.triggerControl(sampler, "beatsync");
     };
@@ -2721,7 +2735,7 @@ function createSamplerPads(deck, isSelected) {
                 // No long press to wait for, so the pad acts at once instead of on release.
                 if (!pressed || !isLoaded(pad)) return;
                 if (isPlaying(sampler)) script.triggerControl(sampler, "stop");
-                else startSynced(sampler);
+                else startSample(sampler);
                 return;
             }
             if (pressed) {
@@ -2736,7 +2750,7 @@ function createSamplerPads(deck, isSelected) {
             if (!press.held) return;
             const wasLongPress = press.longPress;
             releasePress(press);
-            if (!wasLongPress && isLoaded(pad)) startSynced(sampler);
+            if (!wasLongPress && isLoaded(pad)) startSample(sampler);
         },
     };
 }

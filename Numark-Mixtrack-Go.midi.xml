@@ -362,6 +362,12 @@
           When disabled, each press restarts the sample, and holding the pad for 1 second stops it.
         </description>
       </option>
+      <option variable="samplerPadsNoSync" label="Turn off automatic sync of the sample on pad press (always original speed)" type="boolean" default="false">
+        <description>
+          When enabled, a pad always plays its sample at the original speed and pitch.
+          When disabled, the sample is matched to the tempo of the playing track, which also changes its pitch.
+        </description>
+      </option>
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
           When enabled, the right deck's pads play sampler slots 5 to 8. Both decks then
