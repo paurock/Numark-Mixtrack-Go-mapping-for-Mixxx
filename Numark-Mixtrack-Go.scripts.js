@@ -63,6 +63,8 @@ const SETTING_PARSERS = {
     padModeNeedsOppositeShift: booleanSetting(false),
     resetPadModeOnDeckChange: booleanSetting(false),
     samplerPadsLoadAndEject: booleanSetting(false),
+    samplerPadsPlayStop: booleanSetting(false),
+    samplerPadsNoSync: booleanSetting(false),
     autoPflAtCrossfaderEdges: booleanSetting(false),
     autoPflBothInCenter: booleanSetting(false),
     autoPflCenterLeftPercent: numberSetting(40, 0, 100),
@@ -2644,7 +2646,9 @@ function createFxPads(deck, isSelected) {
 
 /**
  * Sampler mode: a short press retriggers the sample with Beat Sync. A long press or Shift
- * stops it. The left deck uses samplers 1 to 4 and the right deck 5 to 8.
+ * stops it. With samplerPadsPlayStop, a press starts the sample and the next press stops it.
+ * With samplerPadsNoSync, samples always play at their original speed.
+ * The left deck uses samplers 1 to 4 and the right deck 5 to 8.
  * @param {DeckContext} deck
  * @param {() => boolean} isSelected
  * @returns {PadBehavior & {release: () => void}}
@@ -2656,6 +2660,23 @@ function createSamplerPads(deck, isSelected) {
     const isLoaded = pad => engine.getValue(samplerOf(pad), "track_loaded") === 1;
     const presses = PAD_NUMBERS.map(() => ({held: false, longPress: false, timer: createTimer(engine)}));
 
+    /** @param {string} sampler */
+    const startSample = sampler => {
+        if (settings.samplerPadsNoSync) {
+            // Original speed and pitch, even if the sample was synced before. Sync goes off first:
+            // a rate change on a synced sampler would also change the tempo of the decks. Mixxx
+            // turns sync off at once only while the sampler is stopped.
+            if (engine.getValue(sampler, "sync_mode") !== 0) {
+                engine.setValue(sampler, "play", 0);
+                engine.setValue(sampler, "sync_mode", 0);
+            }
+            engine.setValue(sampler, "rate", 0);
+            engine.setValue(sampler, "start_play", 1);
+            return;
+        }
+        engine.setValue(sampler, "start_play", 1);
+        script.triggerControl(sampler, "beatsync");
+    };
     const releasePress = press => {
         press.timer.stop();
         press.held = false;
@@ -2699,6 +2720,13 @@ function createSamplerPads(deck, isSelected) {
                 pulseControl(sampler, "LoadSelectedTrack");
                 return;
             }
+            if (settings.samplerPadsPlayStop) {
+                // No long press to wait for, so the pad acts at once instead of on release.
+                if (!pressed || !isLoaded(pad)) return;
+                if (isPlaying(sampler)) script.triggerControl(sampler, "stop");
+                else startSample(sampler);
+                return;
+            }
             if (pressed) {
                 if (press.held) return;
                 press.held = true;
@@ -2711,10 +2739,7 @@ function createSamplerPads(deck, isSelected) {
             if (!press.held) return;
             const wasLongPress = press.longPress;
             releasePress(press);
-            if (!wasLongPress && isLoaded(pad)) {
-                engine.setValue(sampler, "start_play", 1);
-                script.triggerControl(sampler, "beatsync");
-            }
+            if (!wasLongPress && isLoaded(pad)) startSample(sampler);
         },
     };
 }
@@ -2758,8 +2783,11 @@ function createPadBank(deck) {
     const modeLedRefresh = createModeLedRefresh(engine, refreshModeLeds);
     // The current MODE press may be a tap that jumps back in Hot Cue mode.
     let modeTap = false;
+    // The behavior that got each pad's press also gets its release, even if the mode has changed.
+    /** @type {(PadBehavior | null)[]} */
+    const pressedIn = PAD_NUMBERS.map(() => null);
 
-    const select = next => {
+    const show = next => {
         const previous = behaviors[mode];
         // A pending effect must still finish loading if only the mode changes.
         if (next !== mode && previous !== fx && previous.release) previous.release();
@@ -2767,10 +2795,23 @@ function createPadBank(deck) {
         behaviors[mode].render();
         refreshModeLeds();
     };
+    const select = next => {
+        const wasSampler = mode === PadMode.SAMPLER;
+        show(next);
+        // With eight slots, the pads of both decks form one sampler: they enter and leave it together.
+        const otherDeck = getDecks()[1 - index];
+        if (!settings.samplerEightSlots || !otherDeck) return;
+        if (mode === PadMode.SAMPLER) otherDeck.showPadMode(PadMode.SAMPLER);
+        else if (wasSampler) otherDeck.showPadMode(PadMode.HOTCUE);
+    };
 
     return {
-        stems, select, refreshModeLeds, modeLedRefresh,
-        reset: () => select(PadMode.HOTCUE),
+        stems, select, show, refreshModeLeds, modeLedRefresh,
+        reset: () => {
+            // The eight sampler pads belong together: a deck change must not take half of them away.
+            if (settings.samplerEightSlots && mode === PadMode.SAMPLER) return;
+            select(PadMode.HOTCUE);
+        },
         refreshHotcues: hotcues.render,
         releaseHotcues: hotcues.release,
         clearEffects: () => {
@@ -2810,7 +2851,10 @@ function createPadBank(deck) {
         pads: PAD_NUMBERS.map(pad => new components.Button({
             input: function(_channel, control, value) {
                 const shifted = control !== NumarkMixtrackGo.controls[`pad${pad}`][index][1];
-                behaviors[mode].input(pad, value === MIDI_MAX, shifted);
+                const pressed = value === MIDI_MAX;
+                const behavior = (!pressed && pressedIn[pad - 1]) || behaviors[mode];
+                pressedIn[pad - 1] = pressed ? behavior : null;
+                behavior.input(pad, pressed, shifted);
             }
         })),
     };
@@ -2983,6 +3027,7 @@ NumarkMixtrackGo.Deck = function(deckIndex) {
 
     this.modeLedRefresh = padBank.modeLedRefresh;
     this.selectPadMode = padBank.select;
+    this.showPadMode = padBank.show;
     this.resetPadMode = padBank.reset;
     this.clearDeckPadEffects = padBank.clearEffects;
 

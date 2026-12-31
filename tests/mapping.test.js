@@ -1112,6 +1112,141 @@ test("options: original sampler pads load an empty slot and unload with Shift", 
     assert.deepEqual(requests, {load: 1, eject: 1, start: 0});
 });
 
+test("eight sampler slots: both decks enter and leave Sampler mode together", () => {
+    const create = settings => {
+        const m = createMapping({settings: {samplerEightSlots: true, ...settings}});
+        const decks = [m.mapping.leftDeck, m.mapping.rightDeck];
+        // The mode shown by the mode LEDs.
+        const modes = () => [0, 1].map(i => ["mode_hotcue", "mode_loops", "mode_sampler", "mode_stems"]
+            .filter(control => m.led(control, i) === 0x7F).join("+").replaceAll("mode_", ""));
+        return {m, decks, modes};
+    };
+    for (const first of [0, 1]) {
+        const {decks, modes} = create({});
+        const other = 1 - first;
+        const expect = (own, others) => {
+            const both = [];
+            both[first] = own;
+            both[other] = others;
+            assert.deepEqual(modes(), both);
+        };
+        decks[other].selectPadMode(1);
+        expect("hotcue", "loops");
+        decks[first].selectPadMode(3);
+        expect("sampler", "sampler");
+        decks[first].selectPadMode(4);
+        expect("stems", "hotcue");
+        decks[first].selectPadMode(1);
+        expect("loops", "hotcue");
+    }
+
+    const reset = create({resetPadModeOnDeckChange: true});
+    reset.decks[0].selectPadMode(3);
+    reset.m.fade(0, 127);
+    loadTrackOn(reset.m, RIGHT);
+    assert.deepEqual(reset.modes(), ["sampler", "sampler"], "a deck change and a load keep the eight pads");
+
+    const four = create({samplerEightSlots: false});
+    four.decks[1].selectPadMode(1);
+    four.decks[0].selectPadMode(3);
+    assert.deepEqual(four.modes(), ["sampler", "loops"], "with four slots the decks stay independent");
+});
+
+test("an FX pad held while the mode changes turns its effect off on release", () => {
+    const m = createMapping({settings: {samplerEightSlots: true}});
+    const {leftDeck, rightDeck} = m.mapping;
+    const note = m.mapping.controls.pad4[1][1];
+    rightDeck.selectPadMode(2);
+    rightDeck.pads[3].input(1, note, 127);
+    const roll = "beatlooproll_1_activate";
+    assert.equal(m.get(RIGHT, roll), 1);
+    leftDeck.selectPadMode(3);
+    rightDeck.pads[3].input(1, note, 0);
+    assert.equal(m.get(RIGHT, roll), 0);
+});
+
+test("options: sampler pads without automatic sync play at the original speed", () => {
+    for (const samplerPadsPlayStop of [false, true]) {
+        for (const samplerPadsNoSync of [false, true]) {
+            const m = createMapping({settings: {samplerPadsNoSync, samplerPadsPlayStop}});
+            const deck = m.mapping.leftDeck;
+            const note = m.mapping.controls.pad1[0][1];
+            const log = [];
+            for (const key of ["beatsync", "play", "sync_mode", "rate", "start_play"]) {
+                m.connect("[Sampler1]", key, v => { if (key !== "beatsync" || v) log.push(key); });
+            }
+            deck.selectPadMode(3);
+            m.set("[Sampler1]", "track_loaded", 1);
+            m.set("[Sampler1]", "sync_mode", 1);
+            m.set("[Sampler1]", "rate", 0.4);
+            // With Play/Stop, a press on a playing sample only stops it.
+            m.set("[Sampler1]", "play", samplerPadsPlayStop ? 0 : 1);
+            log.length = 0;
+            deck.pads[0].input(0, note, 127);
+            deck.pads[0].input(0, note, 0);
+            m.advance(300);
+            assert.deepEqual(log, samplerPadsNoSync
+                ? [...(samplerPadsPlayStop ? [] : ["play"]), "sync_mode", "rate", "start_play"]
+                : ["start_play", "beatsync"]);
+            assert.equal(m.get("[Sampler1]", "rate"), samplerPadsNoSync ? 0 : 0.4);
+        }
+    }
+});
+
+test("options: sampler pads work as Play/Stop", () => {
+    const create = settings => {
+        const m = createMapping({settings});
+        const calls = [];
+        m.connect("[Sampler1]", "start_play", v => {
+            if (!v) return;
+            calls.push("start");
+            m.set("[Sampler1]", "play", 1);
+            m.set("[Sampler1]", "start_play", 0);
+        });
+        m.connect("[Sampler1]", "stop", v => {
+            if (!v) return;
+            calls.push("stop");
+            m.set("[Sampler1]", "play", 0);
+        });
+        const deck = m.mapping.leftDeck;
+        const note = m.mapping.controls.pad1[0][1];
+        deck.selectPadMode(3);
+        m.set("[Sampler1]", "track_loaded", 1);
+        const press = () => deck.pads[0].input(0, note, 127);
+        const release = () => { deck.pads[0].input(0, note, 0); m.advance(300); };
+        return {m, calls, press, release};
+    };
+
+    const on = create({samplerPadsPlayStop: true});
+    on.press();
+    assert.deepEqual(on.calls, ["start"], "starts on the press, not on the release");
+    on.m.advance(1500);
+    on.release();
+    assert.deepEqual(on.calls, ["start"], "holding the pad does not stop the sample");
+    on.press();
+    on.release();
+    assert.deepEqual(on.calls, ["start", "stop"]);
+    on.press();
+    on.release();
+    on.m.set("[Sampler1]", "play", 0);
+    on.press();
+    on.release();
+    assert.deepEqual(on.calls, ["start", "stop", "start", "start"], "a sample that ended starts again");
+    on.m.set("[Sampler1]", "play", 0);
+    on.m.set("[Sampler1]", "track_loaded", 0);
+    on.press();
+    on.release();
+    assert.equal(on.calls.length, 4, "an empty slot does nothing");
+
+    const off = create({});
+    off.press();
+    assert.deepEqual(off.calls, []);
+    off.release();
+    off.press();
+    off.release();
+    assert.deepEqual(off.calls, ["start", "start"], "off: each press restarts the sample");
+});
+
 test("options: without the stopped-deck double press, a single press sets a Hot Cue", () => {
     const m = createMapping({settings: {hotcueDoublePressOnStoppedDeck: false}});
     const set = countRequests(m, "hotcue_1_set");

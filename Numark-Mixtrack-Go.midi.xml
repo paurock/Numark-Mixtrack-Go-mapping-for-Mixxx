@@ -348,9 +348,22 @@
           Shift + pad unloads the sample. When disabled, an empty pad does nothing and Shift + pad stops the sample.
         </description>
       </option>
+      <option variable="samplerPadsPlayStop" label="Sampler pads work as Play/Stop: press to start, press again to stop" type="boolean" default="false">
+        <description>
+          When enabled, a press starts the sample from the beginning and the next press stops it.
+          When disabled, each press restarts the sample, and holding the pad for 1 second stops it.
+        </description>
+      </option>
+      <option variable="samplerPadsNoSync" label="Turn off automatic sync of the sample on pad press (always original speed)" type="boolean" default="false">
+        <description>
+          When enabled, a pad always plays its sample at the original speed and pitch.
+          When disabled, the sample is matched to the tempo of the playing track, which also changes its pitch.
+        </description>
+      </option>
       <option variable="samplerEightSlots" label="Use eight sampler slots (left pads: slots 1-4, right pads: slots 5-8)" type="boolean" default="false">
         <description>
-          When enabled, the right deck's pads play sampler slots 5 to 8. When disabled, the pads of
+          When enabled, the right deck's pads play sampler slots 5 to 8. Both decks then
+          enter and leave Sampler mode together, and a deck change does not reset it. When disabled, the pads of
           both decks play the same slots 1 to 4, and the gain of slots 5 to 8 is not used. Slot values are in dB.
           Mixxx shows them in one row when the Preferences window is wide enough.
         </description>
